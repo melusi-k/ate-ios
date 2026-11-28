@@ -330,7 +330,11 @@ final class AteUITests: XCTestCase {
         wait(app.navigationBars["Cooked that day"], 5)
         XCTAssertFalse(app.staticTexts["Nothing recorded for this day."].exists,
                        "The completed recipe should appear in the selected day's history")
-        let recordedRecipe = app.descendants(matching: .any).matching(
+        // In-library rows in the Cooked-that-day sheet are Buttons (CookingTrackerView),
+        // so a typed query resolves in the AX server. The previous descendants(.any) +
+        // BEGINSWITH scan took 16.2s for one label read (run 46123536284, job
+        // 140913022733) and pushed the test past its execution-time allowance.
+        let recordedRecipe = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "tracker.recipe.")
         ).firstMatch
         receipt.step("assert-recorded-recipe", pixels: true) { wait(recordedRecipe, 5) }

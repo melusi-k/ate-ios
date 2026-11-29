@@ -9,7 +9,7 @@ OLD_TEST='''        captureAddTitleQuery = true
         defer { captureAddTitleQuery = false }'''
 NEW_TEST='''        captureAddTitleQuery = true
         defer { captureAddTitleQuery = false }
-        let stallDiagPath = NSTemporaryDirectory().appendingPathComponent("cook-stall-diag-\\(UUID().uuidString).txt")
+        let stallDiagPath = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cook-stall-diag-\\(UUID().uuidString).txt").path
         defer { drainCookStallDiagnostics(from: stallDiagPath) }'''
 OLD_LAUNCH='''            launch(["-qaAccountJourneyAnimationDiagnostic", "-qaAddTitleQueryDiagnostic"])'''
 NEW_LAUNCH='''            launch(["-qaAccountJourneyAnimationDiagnostic", "-qaAddTitleQueryDiagnostic", "-qaCookStallDiagnosticsPath", stallDiagPath])'''
@@ -208,7 +208,7 @@ PINS={
   "parent_sha256": "18b378d3f4807a44efe8632bdbdb1f68746becbeaf7c713e019864e32f92fad9"
  },
  "AteUITests/AteUITests.swift": {
-  "current_sha256": "7cb8c21afdfbbd1b0fff4910c93938b717e56f0c88b8004fe6b6a7fd9c89dc63",
+  "current_sha256": "120d5027bd2c39dfa12311b33e31e4ee57bcc945b86188dec1d563613f097637",
   "parent_sha256": "eed9b0924d3a317b044b02a6ead4229c74d62270d691b16427360d3f7caa315d"
  },
  "scripts/full-unit-required.txt": {

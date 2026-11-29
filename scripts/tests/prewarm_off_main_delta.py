@@ -1,0 +1,105 @@
+"""Reverse only this slice's own bytes: OnDeviceBackend.prewarm warm-up load moved off the main actor."""
+import hashlib
+OLD_BACKEND='''    #if canImport(FoundationModels)
+    /// Sessions kept per recipe id so Ask Ate ("Make this vegan") revises the card in the SAME conversation.
+    @available(iOS 26.0, *) @MainActor private static var sessions: [String: LanguageModelSession] = [:]
+    @available(iOS 26.0, *) @MainActor private static var warm: LanguageModelSession?
+    #endif
+
+    /// Called when the Add recipe sheet opens: loads the model + prompt-instructions prefix ahead of the tap.
+    @MainActor static func prewarm() {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *), isModelAvailable, warm == nil {
+            let s = makeSession(tools: [RegionalDishTool()], input: .prompt)
+            s.prewarm()
+            warm = s
+        }
+        #endif
+    }
+'''
+NEW_BACKEND='''    #if canImport(FoundationModels)
+    /// Sessions kept per recipe id so Ask Ate ("Make this vegan") revises the card in the SAME conversation.
+    @available(iOS 26.0, *) @MainActor private static var sessions: [String: LanguageModelSession] = [:]
+    @available(iOS 26.0, *) @MainActor private static var warm: LanguageModelSession?
+    /// Single-flight marker for the warm-up load below.
+    @available(iOS 26.0, *) @MainActor private static var warming = false
+    /// Test seam: the blocking warm-up load (session creation + model prewarm). prewarm() runs it
+    /// OFF the main actor; only publishing the finished session touches the main actor.
+    @available(iOS 26.0, *) @MainActor static var warmSessionLoad: @Sendable () async -> LanguageModelSession = {
+        let s = makeSession(tools: [RegionalDishTool()], input: .prompt)
+        s.prewarm()
+        return s
+    }
+    /// Test seam: the availability gate, so scheduling tests need no real model.
+    @MainActor static var prewarmIsAvailable: () -> Bool = { isModelAvailable }
+    /// Test-only view/reset for the warm-up state; production paths use `warm`/`warming` directly.
+    @available(iOS 26.0, *) @MainActor static var prewarmSessionIsReady: Bool { warm != nil }
+    @available(iOS 26.0, *) @MainActor static func resetPrewarmForTesting() { warm = nil; warming = false }
+    #endif
+
+    /// Called when the Add recipe sheet opens: loads the model + prompt-instructions prefix ahead of the tap.
+    /// The load blocks for seconds (CI run 46302636885: a 14.5s main-actor block while the sheet was open),
+    /// so it runs off the main actor; only publishing the session touches the main actor.
+    @MainActor static func prewarm() {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *), prewarmIsAvailable(), warm == nil, !warming {
+            warming = true
+            Task {
+                let s = await warmSessionLoad()
+                warm = s
+                warming = false
+            }
+        }
+        #endif
+    }
+'''
+OLD_REQUIRED='JournalDeleteSnapshotWalkTests/testMismatchedLabelsDisabledAliasesAndFramesStayVisible'
+NEW_REQUIRED=OLD_REQUIRED+'''
+OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain
+OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad
+OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad'''
+BACKEND_PARENT_SHA='a81f1265e460122fc634baa776fa89e24a4b098a426d626474ea2ff1d2cbe22f'
+REQUIRED_PARENT_SHA='018b97c35592b2f49d76829af09689f9ad44e0ae0a7fc94c3eb14f72a2ad66be'
+def restore(path,raw):
+    key=path.split(':',1)[-1]
+    if key=='Ate/Services/OnDeviceBackend.swift':old,new,parent_sha=OLD_BACKEND,NEW_BACKEND,BACKEND_PARENT_SHA
+    elif key=='scripts/full-unit-required.txt':old,new,parent_sha=OLD_REQUIRED,NEW_REQUIRED,REQUIRED_PARENT_SHA
+    elif key in GUARD_FILES:return _restore_guard(key,raw)
+    else:return raw
+    binary=isinstance(raw,bytes);text=raw.decode() if binary else raw
+    if new not in text:
+        assert text.count(old)==1
+        assert hashlib.sha256(text.encode()).hexdigest()==parent_sha
+        return raw
+    assert text.count(new)==1
+    text=text.replace(new,old,1)
+    assert hashlib.sha256(text.encode()).hexdigest()==parent_sha
+    return text.encode() if binary else text
+
+GUARD_FILES={
+ 'scripts/tests/test_journal_delete_snapshot.py':('0bddbaa412f483994993718f0ab2cf606de4b84a66b17e78eef07f0529980196',[
+  ('hashlib.sha256(restore_goals(path, (ROOT / path).read_bytes()))','hashlib.sha256(restore_goals(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes())))',1),
+  ("path = 'scripts/full-unit-required.txt'; source = (ROOT / path).read_text();","path = 'scripts/full-unit-required.txt'; source = restore_prewarm_off_main(path, (ROOT / path).read_text());",1),
+  ('source = (ROOT / path).read_text()','source = restore_prewarm_off_main(path, (ROOT / path).read_text())',2),
+  ('current = (ROOT / path).read_text();','current = restore_prewarm_off_main(path, (ROOT / path).read_text());',1),
+  ('from canonical_goals_property_wait_delta import restore as restore_goals\n','from canonical_goals_property_wait_delta import restore as restore_goals\nfrom prewarm_off_main_delta import restore as restore_prewarm_off_main\n',1),
+ ]),
+ 'scripts/tests/test_journal_ui_host_handoff.py':('59b3ddd9c4467a905f7c8fcc07bd6324046a443eebac94d4f970ed3fff1f8ee7',[
+  ('restore_snapshot(path, (ROOT / path).read_text())','restore_snapshot(path, restore_prewarm_off_main(path, (ROOT / path).read_text()))',5),
+  ('from journal_delete_snapshot_delta import restore as restore_snapshot\n','from journal_delete_snapshot_delta import restore as restore_snapshot\nfrom prewarm_off_main_delta import restore as restore_prewarm_off_main\n',1),
+ ]),
+ 'scripts/tests/test_unit_lane_routing.py':('a5413cf1167700012b493933cb83bd4cc57cb8c1366ee7264fc77cf604af37e8',[
+  ('        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk))\n',"        prewarm_off_main = ['OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain', 'OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad', 'OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad']\n        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk + prewarm_off_main))\n",1),
+ ]),
+}
+def _restore_guard(path,raw):
+    parent_sha,frags=GUARD_FILES[path]
+    binary=isinstance(raw,bytes);text=raw.decode() if binary else raw
+    if all(new not in text for _,new,_ in frags):
+        assert hashlib.sha256(text.encode()).hexdigest()==parent_sha
+        return raw
+    for old,new,n in sorted(frags,key=lambda f:-len(f[1])):
+        assert text.count(new)==n
+        text=text.replace(new,old)
+    assert hashlib.sha256(text.encode()).hexdigest()==parent_sha
+    return text.encode() if binary else text

@@ -1518,3 +1518,18 @@ Other selected/linked PR lifecycle:
 - 2026-11-29: Closed W48 against current GitHub metadata. Reclassified #640/#643 as already-landed duplicate PR closures, not merges or product acceptance. Marked #642/#646 as still open pending acceptance evidence. Recorded exact-head stack failures/cancellations and current release blockers.
 - 2026-11-29: Recorded 0/16 accepted planned points and 4/4 incomplete outcomes; no velocity or implementation/review/approval durations fabricated.
 - Original W48 planned dates and prior planning amendments remain preserved above. No actual-start/end dates were backfilled from planned dates.
+
+
+### First-activity completion for linked/pre-sprint PRs
+
+The following first PR activity and first human-comment events supplement the lifecycle table above. UTC is followed by SAST (UTC+02:00). Human comments are not necessarily reviews; the submitted-review endpoint returned no human review/approval for these PRs.
+
+| PR | First recorded PR activity | First human comment | First substantive human review / approval |
+|---|---|---|---|
+| #591 | 2026-11-18T19:39:21Z / 2026-11-18 21:39:21+02:00 (Codex bot) | 2026-11-21T00:18:20Z / 2026-11-21 02:18:20+02:00 (owner status comment) | Unknown / None recorded |
+| #640 | 2026-11-20T23:11:06Z / 2026-11-21 01:11:06+02:00 (owner comment) | Same event; not a submitted review | Unknown / None recorded |
+| #643 | 2026-11-20T19:32:01Z / 2026-11-20 21:32:01+02:00 (Codex bot) | 2026-11-21T00:17:17Z / 2026-11-21 02:17:17+02:00 (owner status comment) | Unknown / None recorded |
+| #644 | 2026-11-20T20:19:30Z / 2026-11-20 22:19:30+02:00 (Codex bot) | Unknown; no human comment found in the fetched PR discussion | Unknown / None recorded |
+| #650 | 2026-11-21T01:02:47Z / 2026-11-21 03:02:47+02:00 (Codex bot) | 2026-11-21T01:03:48Z / 2026-11-21 03:03:48+02:00 and 2026-11-21T03:00:19Z / 2026-11-21 05:00:19+02:00 (owner-authored status/publication comments) | Unknown / None recorded |
+
+Codex/bot comments are recorded only as first activity. They are not human reviews. The owner comments above are not submitted review objects and do not satisfy the ruleset's approving-review requirement.

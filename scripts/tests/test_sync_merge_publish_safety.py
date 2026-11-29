@@ -55,11 +55,12 @@ class SyncMergePublishSafetyContracts(unittest.TestCase):
         self.assertIn('struct Unmergeable: LocalizedError, Equatable', safety)
         self.assertIn('struct Incompatible: LocalizedError, Equatable', safety)
         self.assertIn('incompatible server row(s). Your local data is unchanged.', safety)
-        self.assertIn('merged row(s) could not be decoded. No further changes were applied.', safety)
+        self.assertIn('row(s) could not be safely merged. No further changes were applied.', safety)
         tests = (ROOT / 'AteTests/SyncMergePublishSafetyTests.swift').read_text()
         for name in ['testStrictPublishDecodeCountsAndSurfacesEveryUndecodableRow',
                      'testLegacyAndAdditivePayloadsMergeWithoutTouchingExistingLocalData',
-                     'testOneIncompatibleRowPausesWholeReceiptAndKeepsEveryLocalValue']:
+                     'testOneIncompatibleRowPausesWholeReceiptAndKeepsEveryLocalValue',
+                     'testUnencodableLocalRowHitsEncodeGuardAndPausesBeforeAnyChange']:
             self.assertIn(name, tests)
 
 if __name__ == '__main__':

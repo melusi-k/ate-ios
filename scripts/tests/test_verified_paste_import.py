@@ -1,3 +1,4 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 from row_metadata_style_delta import restore as pre_row_style
 from sync_payload_overflow_delta import restore as pre_sync_overflow
 from verified_heading_fix_delta import restore as pre_heading_fix
@@ -12,13 +13,13 @@ class VerifiedPasteImportPreflight(unittest.TestCase):
     def test_exact_inverse_and_missing_duplicate_unrelated_mutants(self):
         contracts=json.loads((ROOT/'scripts/tests/verified_paste_import_inverse.json').read_text())
         for path,c in contracts.items():
-            s=pre_row_style(path,pre_heading_fix(path,pre_fixture_correction(path,pre_streaming(path,pre_sync_overflow(path,(ROOT/path).read_text())))))
+            s=pre_row_style(path,pre_heading_fix(path,pre_fixture_correction(path,pre_streaming(path,pre_sync_overflow(path,deferred(path,(ROOT/path).read_text()))))))
             self.assertEqual(hashlib.sha256(restore(path,s).encode()).hexdigest(),c['parent_sha'])
             for f in c['fragments']:
                 for changed in [s.replace(f['new'],'',1),s+f['new'],s+'// unrelated\n']:
                     with self.assertRaises(AssertionError,msg=path):restore(path,changed)
     def test_paste_returns_before_availability_model_or_repair_and_explore_is_excluded(self):
-        s=pre_streaming('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())
+        s=pre_streaming('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
         route=s.split('    private func importSource(',1)[1].split('    @MainActor',1)[0]
         self.assertLess(route.index('VerifiedPasteImport.card('),route.index('if modelAvailable()'))
         self.assertEqual(route.count('selectSourceLines(text)'),1)

@@ -20,7 +20,7 @@ class AccountJourneyDiagnosticTests(unittest.TestCase):
         s=file.split('enum AccountJourneyAnimationDiagnostics {')[1]
         for t in ['AppConfig.isUITesting','-qaAccountJourneyAnimationDiagnostic','@MainActor','Task.sleep','visited < 2048','depth < 64','emitted < 64','prefix(8)','main-actor-heartbeat','elapsed=']:self.assertIn(t,s)
         self.assertNotIn('CoverStore',s)
-        w=yaml.safe_load(normalize('source:.github/workflows/compile-check.yml', (ROOT/'.github/workflows/compile-check.yml').read_text()))
+        w=yaml.safe_load(normalize('source:.github/workflows/compile-check.yml', restore_cook_stall_diag('source:.github/workflows/compile-check.yml', (ROOT/'.github/workflows/compile-check.yml').read_text())))
         for job in w['jobs'].values():
             for step in job.get('steps',[]):
                 if any(d in step.get('run','') for d in ['tracker-query-window','cook-completion-window']):

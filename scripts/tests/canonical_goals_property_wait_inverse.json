@@ -92,7 +92,7 @@
   },
   "expected_native_counts": {
     "Journal": 27,
-    "AteTests": 1354
+    "AteTests": 1356
   },
   "qualification": "Candidate only. No native compile or runtime pass inferred."
 }

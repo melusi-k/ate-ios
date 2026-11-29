@@ -1390,3 +1390,131 @@ Issue #646 is owner-confirmed NOW and is scheduled into the W48 NOW-bug reserve 
 ### ISO-week correction — 2026-11-21 review
 
 The buffer dates2026-12-28 through2027-01-03 are ISO2026-W53. Sprint6dates2027-01-04 through2027-01-10 are ISO2027-W01, and Sprint7dates2027-01-11 through2027-01-17 are ISO2027-W02. Corrected the week labels above, preserving the planned dates, sprint ordering, scope and capacity. This corrects labels only, not a new commitment.
+
+ 
+---
+
+## Sprint 2026-W48 — Sunday close-out (2026-11-29)
+
+**Sprint dates:** Monday 2026-11-23 through Sunday 2026-11-29 (Africa/Johannesburg).  
+**Close-out main SHA:** `ef58846bf8e2ab54b3abfc09e39264187d7cd1cc` (commit timestamp 2026-11-22T11:09:06Z / 2026-11-22T13:09:06+02:00). The main ref did not advance during W48; repository `pushed_at` on 2026-11-28 reflects activity on a non-main branch, not a main delivery.  
+**Outcome:** 0 of 16 planned points accepted (0%); all four planned outcomes carry over or require re-estimation. No W48 committed product PR merged to main. The 5-point NOW reserve burn is **Unknown / not recorded**, not assumed unused. The two stretch items were not started.
+
+### Committed versus delivered
+
+| Planned outcome | Planned points | W48 result | Close-out decision |
+|---|---:|---|---|
+| Workflow cleanup convergence — #591–#599, #602–#605 | 5 | #591 merged on 2026-11-21, before W48. The remaining 12 PRs (#592–#599, #602–#605) remain open. Exact-head Compile was failed or cancelled across the stack; #592 Dogfood also failed; #598 Journal UI failed. No submitted human reviews or approvals were found. | **Not delivered in W48.** Carry the remaining stack forward only after re-estimating the full chain and resolving exact-head native failures. #591 is historical pre-sprint delivery, not W48 credit. |
+| Today reference migration — #642 | 3 | #644 and #650 were merged on 2026-11-20/21, before W48. #642 remains open: the full reference/route/docs/test audit and owner-device evidence are not accepted. | **Not accepted in W48.** Carry the remaining bounded audit; do not count pre-sprint merges as W48 delivery. |
+| Generation acceptance — #89/#641/#643 | 5 | #643 was closed unmerged on 2026-11-23 because its source head was already an ancestor of main through #644. The eligible-device generation, cancellation/recovery, Review/Rerun/explicit Save and 11-fixture acceptance remains unproven. #89 and #641 remain open. | **Not delivered.** Carry acceptance, not duplicate source implementation. |
+| Source-import follow-through — #35/#640 | 3 | #640 was closed unmerged on 2026-11-23 after its head was confirmed already on main. Source ancestry is not native/device source-replay acceptance. #35 remains open. | **Not accepted.** Carry source replay/native evidence and broader #35 criteria; do not reopen or count #640 as a separate delivery. |
+| **Total committed** | **16** | **0 points accepted** | **4/4 outcomes remain incomplete or unaccepted.** |
+
+### NOW reserve and stretch
+
+- **#646 NOW bug:** owner-confirmed NOW, estimate still TBD. PR #650 implemented the button styling and merged before W48, but #646 remains open pending exact-build/owner-device evidence. No verified point charge or scope swap was recorded. Do not claim the bug accepted or the reserve unused.
+- **#498 (3-point stretch):** not started; remains owner-gated. No production write or remote mutation was performed.
+- **Today conditional-home composition (2-point stretch):** not started.
+- No stretch outcome was delivered. The reserve and stretch were not converted into extra feature commitments.
+
+### Additional observed work outside W48 scope
+
+- [PR #664](https://github.com/melusi-k/ate-ios/pull/664) merged on 2026-11-28T19:05:48Z / 2026-11-28T21:05:48+02:00 into `diag/kitchen-sub-startquick`, **not main**. It is not W48 committed delivery.
+- [PR #665](https://github.com/melusi-k/ate-ios/pull/665) remains open on exact head `a26a9826563d7620355ed4db7259210e2ed62604`. Compile, regression, Dogfood and Journal qualification result checks fail; the stack validator passes on the latest attempt. It is a current Cook Mode/history test-failure follow-up, not a W48 committed ticket.
+
+### Release and CI risk at close-out
+
+Main remains `ef58846bf8e2ab54b3abfc09e39264187d7cd1cc`. Latest relevant evidence:
+
+- [Build IPA #45015893954](https://github.com/melusi-k/ate-ios/actions/runs/45015893954) succeeded as an artifact workflow, but unit tests, focused recipe regressions, KeyFlows, Cook Tracker/Cook Mode release gate, UI shards, backend E2E, signing and beta promotion were skipped.
+- [Release readiness #45017899547](https://github.com/melusi-k/ate-ios/actions/runs/45017899547) succeeded as a wrapper only; it is not a release qualification.
+- [Nightly QA #46135563015](https://github.com/melusi-k/ate-ios/actions/runs/46135563015) failed on the exact main SHA: both `qa-gate` and `backend-e2e` jobs failed. The job metadata does not expose individual failing test names, so root-cause detail remains unresolved pending logs/artifacts.
+- [CodeQL #46200850563](https://github.com/melusi-k/ate-ios/actions/runs/46200850563) succeeded for Python, Actions and JavaScript/TypeScript; Swift analysis was skipped.
+- [Issue #33](https://github.com/melusi-k/ate-ios/issues/33) remains BLOCKED; [#45](https://github.com/melusi-k/ate-ios/issues/45) remains the owner-controlled release decision. No release signoff is recorded.
+
+### Governance snapshot — read only
+
+- Ruleset [main-production-protection](https://github.com/melusi-k/ate-ios/rules/26236404) is **active** for the default branch. It requires one approving review, resolved review threads, strict status checks (`compile`, `dogfood-qualification`, Compile/Dogfood/Journal qualification-result contexts), and prevents deletion/non-fast-forward.
+- `.github/CODEOWNERS` exists with `* @melusi-k`, but the ruleset has `require_code_owner_review: false`; CODEOWNERS approval is therefore not enforced by this ruleset.
+- A repository-role bypass actor is configured for pull requests. The integration reports the current user can bypass pull requests; no bypass was used by this close-out.
+- Classic branch-protection read returned HTTP 403, so any separate branch-protection settings remain unverified.
+- Repository metadata: `allow_update_branch=true`, squash merge enabled, auto-merge disabled.
+- No governance settings, required checks, review policy, permissions or branch protections were changed.
+
+### Lessons and next actions
+
+1. Do not schedule source implementation that has already landed as if it were new sprint work; reframe it as acceptance/evidence work or remove it from the commitment.
+2. A closed-as-already-landed PR is not an accepted product outcome. Keep parent issues open until their own acceptance criteria are evidenced.
+3. A green stacked-validation wrapper does not compensate for failed/cancelled Compile, Dogfood or native UI qualification.
+4. Capture the exact main SHA at sprint start and verify every PR head against that baseline before counting delivery.
+5. On Monday 2026-11-30, re-plan W49 from current main. Reassess #35/#89/#641 dependencies and the replacement recipe-source/generation stack; separately triage #665 and its Cook Mode failure. Do not automatically carry every prior PR into committed scope.
+6. Keep release readiness blocked until current exact-candidate unit/UI/backend, hosted-share, production-security and real-device evidence is present.
+
+### Evidence-backed metrics
+
+| Metric | W48 result | Basis |
+|---|---:|---|
+| Planned points accepted | 0 / 16 (0%) | No committed outcome met its full acceptance boundary during W48 |
+| Planned outcomes carried | 4 / 4 (100%) | Four bounded committed outcomes remain incomplete/unaccepted |
+| Stretch outcomes delivered | 0 / 2 | Neither stretch item started |
+| NOW reserve burn | Unknown | No sized #646 estimate or recorded point charge/scope swap |
+| W48 committed PRs merged to main | 0 | #591/#644/#650 merged before W48; #640/#643 closed unmerged; remaining stack open |
+| W48 issue completion | 0 verified | All selected parent issues remain open |
+| Review/approval time | Not calculable | No submitted human reviews/qualifying approvals for the selected stack PRs |
+| Issue lead/cycle time | Not calculable | No selected issue closed with evidenced acceptance |
+| Implementation time | Not calculable | Actual human work starts are Unknown; commit proxies are Inferred only |
+
+Verified PR-open-to-merge lead-time samples **before W48** (not W48 throughput): #591 = 2d 19h 18m 14s; #644 = 2h 12m 54s; #650 = 5h 49m 15s. These are metadata intervals only. No review, approval, implementation or issue cycle time is inferred from them.
+
+### Issue lifecycle reconstruction
+
+All timestamps are exact UTC ISO-8601 followed by Africa/Johannesburg (UTC+02:00). First timeline events are not automatically work-start events. Actual completion remains Unknown unless the parent issue's own acceptance and closure are evidenced.
+
+| Issue | Created (UTC / SAST) | First timeline activity (UTC / SAST) | Actual work start | Linked PR milestone(s) | Issue completion |
+|---|---|---|---|---|---|
+| #30 | 2026-10-11T22:50:12Z / 2026-10-12T00:50:12.000+02:00 | 2026-10-11T22:50:13Z / 2026-10-12T00:50:13.000+02:00 (labeled) | Unknown | None for W48 | Still open; Unknown |
+| #35 | 2026-10-11T23:01:22Z / 2026-10-12T01:01:22.000+02:00 | 2026-10-11T23:01:23Z / 2026-10-12T01:01:23.000+02:00 (labeled) | Unknown | #640 opened 2026-11-20T15:16:31Z / 2026-11-20T17:16:31.000+02:00; closed unmerged 2026-11-23T09:07:08Z / 2026-11-23T11:07:08.000+02:00 | Still open; Unknown |
+| #89 | 2026-10-14T05:36:48Z / 2026-10-14T07:36:48.000+02:00 | 2026-10-14T05:36:56Z / 2026-10-14T07:36:56.000+02:00 (cross-referenced) | Unknown | #643 opened 2026-11-20T19:31:54Z / 2026-11-20T21:31:54.000+02:00; closed unmerged 2026-11-23T09:07:15Z / 2026-11-23T11:07:15.000+02:00 | Still open; Unknown |
+| #641 | 2026-11-20T16:24:19Z / 2026-11-20T18:24:19.000+02:00 | 2026-11-20T16:24:22Z / 2026-11-20T18:24:22.000+02:00 (project bot) | 2026-11-20T19:29:54Z / 2026-11-20T21:29:54.000+02:00 (Inferred from first linked #643 commit) | #643 opened 2026-11-20T19:31:54Z / 2026-11-20T21:31:54.000+02:00; source later present in main through #644 | Still open; Unknown |
+| #642 | 2026-11-20T17:23:25Z / 2026-11-20T19:23:25.000+02:00 | 2026-11-20T17:23:27Z / 2026-11-20T19:23:27.000+02:00 (project bot) | Unknown | #644 opened 2026-11-20T20:19:22Z / 2026-11-20T22:19:22.000+02:00, merged 2026-11-20T22:32:16Z / 2026-11-21T00:32:16.000+02:00; #650 opened 2026-11-21T01:02:40Z / 2026-11-21T03:02:40.000+02:00, merged 2026-11-21T06:51:55Z / 2026-11-21T08:51:55.000+02:00 | Still open; Unknown |
+| #646 | 2026-11-20T23:13:40Z / 2026-11-21T01:13:40.000+02:00 | 2026-11-20T23:13:42Z / 2026-11-21T01:13:42.000+02:00 (project bot) | 2026-11-21T00:45:49Z / 2026-11-21T02:45:49.000+02:00 (Inferred from first linked #649 commit) | #649 opened 2026-11-21T00:48:53Z / 2026-11-21T02:48:53.000+02:00; #650 merged 2026-11-21T06:51:55Z / 2026-11-21T08:51:55.000+02:00 | Still open; device acceptance pending |
+| #498 | 2026-11-12T15:28:56Z / 2026-11-12T17:28:56.000+02:00 | 2026-11-12T15:28:57Z / 2026-11-12T17:28:57.000+02:00 (labeled) | Unknown | None in W48; stretch not started | Still open; Unknown |
+
+### Selected PR lifecycle reconstruction
+
+For PRs #592–#605, the earliest commit timestamp is **Verified** metadata; using it as an actual work-start proxy is **Inferred**, not a claim about the first human work. The first automated comment is a Codex bot event, not a human review. The first human comments below are owner-authored status comments, not submitted reviews. The reviews endpoint returned no submitted reviews for these PRs; qualifying approval is None. All remain open and unmerged.
+
+| PR | Opened (UTC / SAST) | Earliest commit (UTC / SAST) | First activity (UTC / SAST) | First human comment (UTC / SAST) | Exact head | Native check outcome | Merge / approval |
+|---|---|---|---|---|---|---|---|
+| [#592](https://github.com/melusi-k/ate-ios/pull/592) | 2026-11-18T19:43:03Z / 2026-11-18T21:43:03.000+02:00 | 2026-11-18T19:41:17Z / 2026-11-18T21:41:17.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T19:43:10Z / 2026-11-18T21:43:10.000+02:00 (Codex bot; not review) | 2026-11-21T00:19:16Z / 2026-11-21T02:19:16.000+02:00 (owner comment; not review) | `d81646f7e7334a8b7705ae1bd60432ce7413f535` | Compile failed; Dogfood failed; Journal UI passed | Open; no submitted review/approval |
+| [#593](https://github.com/melusi-k/ate-ios/pull/593) | 2026-11-18T19:44:06Z / 2026-11-18T21:44:06.000+02:00 | 2026-11-18T19:43:41Z / 2026-11-18T21:43:41.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T19:44:15Z / 2026-11-18T21:44:15.000+02:00 (Codex bot; not review) | 2026-11-21T00:19:12Z / 2026-11-21T02:19:12.000+02:00 (owner comment; not review) | `fceab29af3dab84e8fd612d79b6dc1f2f47531f6` | Compile cancelled; Journal UI passed | Open; no submitted review/approval |
+| [#594](https://github.com/melusi-k/ate-ios/pull/594) | 2026-11-18T19:49:26Z / 2026-11-18T21:49:26.000+02:00 | 2026-11-18T19:47:53Z / 2026-11-18T21:47:53.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T19:49:33Z / 2026-11-18T21:49:33.000+02:00 (Codex bot; not review) | 2026-11-21T00:19:11Z / 2026-11-21T02:19:11.000+02:00 (owner comment; not review) | `e2c87c2c377f7bb2d45e724995bddccf035ade1f` | Compile cancelled; Journal UI passed | Open; no submitted review/approval |
+| [#595](https://github.com/melusi-k/ate-ios/pull/595) | 2026-11-18T19:52:24Z / 2026-11-18T21:52:24.000+02:00 | 2026-11-18T19:51:08Z / 2026-11-18T21:51:08.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T19:52:31Z / 2026-11-18T21:52:31.000+02:00 (Codex bot; not review) | 2026-11-21T00:19:09Z / 2026-11-21T02:19:09.000+02:00 (owner comment; not review) | `1379520dbab281de2496d5d564063978479d701f` | Compile cancelled; Journal UI cancelled | Open; no submitted review/approval |
+| [#596](https://github.com/melusi-k/ate-ios/pull/596) | 2026-11-18T19:53:47Z / 2026-11-18T21:53:47.000+02:00 | 2026-11-18T19:53:13Z / 2026-11-18T21:53:13.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T19:53:54Z / 2026-11-18T21:53:54.000+02:00 (Codex bot; not review) | 2026-11-21T00:19:04Z / 2026-11-21T02:19:04.000+02:00 (owner comment; not review) | `75ff51ee8b50d0f8956f5d2042ce2f68a15316bf` | Compile failed; Journal UI passed | Open; no submitted review/approval |
+| [#597](https://github.com/melusi-k/ate-ios/pull/597) | 2026-11-18T19:55:02Z / 2026-11-18T21:55:02.000+02:00 | 2026-11-18T19:54:38Z / 2026-11-18T21:54:38.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T19:55:09Z / 2026-11-18T21:55:09.000+02:00 (Codex bot; not review) | 2026-11-21T00:19:02Z / 2026-11-21T02:19:02.000+02:00 (owner comment; not review) | `a491bbd76640d01e44060c55b52fc617460671f2` | Compile cancelled; Journal UI passed | Open; no submitted review/approval |
+| [#598](https://github.com/melusi-k/ate-ios/pull/598) | 2026-11-18T19:59:06Z / 2026-11-18T21:59:06.000+02:00 | 2026-11-18T19:56:01Z / 2026-11-18T21:56:01.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T19:59:14Z / 2026-11-18T21:59:14.000+02:00 (Codex bot; not review) | 2026-11-21T00:19:00Z / 2026-11-21T02:19:00.000+02:00 (owner comment; not review) | `28cb8b7b4d0951a6d62416c23857eb5c83f867a7` | Compile failed; Journal UI failed | Open; no submitted review/approval |
+| [#599](https://github.com/melusi-k/ate-ios/pull/599) | 2026-11-18T20:17:54Z / 2026-11-18T22:17:54.000+02:00 | 2026-11-18T20:00:23Z / 2026-11-18T22:00:23.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T20:18:03Z / 2026-11-18T22:18:03.000+02:00 (Codex bot; not review) | 2026-11-21T00:18:59Z / 2026-11-21T02:18:59.000+02:00 (owner comment; not review) | `411cf15ce2446015118c9c9d6853b9bd0f06bd34` | Compile failed; Journal UI passed | Open; no submitted review/approval |
+| [#602](https://github.com/melusi-k/ate-ios/pull/602) | 2026-11-18T20:29:51Z / 2026-11-18T22:29:51.000+02:00 | 2026-11-18T20:28:37Z / 2026-11-18T22:28:37.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T20:29:57Z / 2026-11-18T22:29:57.000+02:00 (Codex bot; not review) | 2026-11-21T00:18:55Z / 2026-11-21T02:18:55.000+02:00 (owner comment; not review) | `2f1bffc8ee37e14cb29f34cfc582e5867bcb4040` | Compile cancelled; Journal UI cancelled | Open; no submitted review/approval |
+| [#603](https://github.com/melusi-k/ate-ios/pull/603) | 2026-11-18T20:33:01Z / 2026-11-18T22:33:01.000+02:00 | 2026-11-18T20:31:06Z / 2026-11-18T22:31:06.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T20:33:09Z / 2026-11-18T22:33:09.000+02:00 (Codex bot; not review) | 2026-11-21T00:18:53Z / 2026-11-21T02:18:53.000+02:00 (owner comment; not review) | `810d766ca7bd6ac5baefb58e16f589597dd327fd` | Compile cancelled; Journal UI cancelled | Open; no submitted review/approval |
+| [#604](https://github.com/melusi-k/ate-ios/pull/604) | 2026-11-18T20:34:41Z / 2026-11-18T22:34:41.000+02:00 | 2026-11-18T20:33:29Z / 2026-11-18T22:33:29.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T20:34:48Z / 2026-11-18T22:34:48.000+02:00 (Codex bot; not review) | 2026-11-21T00:18:50Z / 2026-11-21T02:18:50.000+02:00 (owner comment; not review) | `963056aa55bbd8f62396fdbc46cdd0d904ba598f` | Compile cancelled; Journal UI cancelled | Open; no submitted review/approval |
+| [#605](https://github.com/melusi-k/ate-ios/pull/605) | 2026-11-18T20:37:26Z / 2026-11-18T22:37:26.000+02:00 | 2026-11-18T20:35:28Z / 2026-11-18T22:35:28.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-18T20:37:34Z / 2026-11-18T22:37:34.000+02:00 (Codex bot; not review) | 2026-11-21T00:18:48Z / 2026-11-21T02:18:48.000+02:00 (owner comment; not review) | `283891830dcf896e92ca856e17c397e710853765` | Compile cancelled; Journal UI cancelled | Open; no submitted review/approval |
+
+Other selected/linked PR lifecycle:
+
+| PR | Opened (UTC / SAST) | Earliest commit (UTC / SAST) | Merged/closed (UTC / SAST) | Review / approval / completion |
+|---|---|---|---|---|
+| #591 | 2026-11-18T19:39:14Z / 2026-11-18T21:39:14.000+02:00 | 2026-11-18T19:38:13Z / 2026-11-18T21:38:13.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-21T14:57:28Z / 2026-11-21T16:57:28.000+02:00 | Merged before W48; no submitted review/approval |
+| #644 | 2026-11-20T20:19:22Z / 2026-11-20T22:19:22.000+02:00 | 2026-11-19T18:30:31Z / 2026-11-19T20:30:31.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-20T22:32:16Z / 2026-11-21T00:32:16.000+02:00 | Merged before W48; no submitted review/approval |
+| #650 | 2026-11-21T01:02:40Z / 2026-11-21T03:02:40.000+02:00 | 2026-11-21T00:56:45Z / 2026-11-21T02:56:45.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-21T06:51:55Z / 2026-11-21T08:51:55.000+02:00 | Merged before W48; no submitted review/approval |
+| #640 | 2026-11-20T15:16:31Z / 2026-11-20T17:16:31.000+02:00 | 2026-11-20T15:09:53Z / 2026-11-20T17:09:53.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-23T09:07:08Z / 2026-11-23T11:07:08.000+02:00 | Closed unmerged as already landed; no submitted review/approval |
+| #643 | 2026-11-20T19:31:54Z / 2026-11-20T21:31:54.000+02:00 | 2026-11-20T19:29:54Z / 2026-11-20T21:29:54.000+02:00 (Verified commit; Inferred work-start proxy) | 2026-11-23T09:07:15Z / 2026-11-23T11:07:15.000+02:00 | Closed unmerged as already landed; no submitted review/approval |
+
+**Review-time rule:** a COMMENTED review is not an approval. The review-submission endpoint returned no submitted reviews for the 13 open workflow-cleanup PRs, #640, #643, #591, #644 or #650. Owner-authored issue/PR comments and Codex bot comments are activity, not independent human reviews. Therefore first substantive human review and approval timestamps are Unknown/None; review and approval durations are not calculated.
+
+**Reconstruction limitations:** first issue timeline events are available for the listed owner issues; the first PR activity is represented by the first recorded bot/owner comment where available. Earliest commits establish observable branch activity only. No actual human work-start time is asserted. All issue and PR completion states remain separate; a PR merge/ancestry result does not close or complete its parent issue.
+
+### W48 close-out change log
+
+- 2026-11-29: Closed W48 against current GitHub metadata. Reclassified #640/#643 as already-landed duplicate PR closures, not merges or product acceptance. Marked #642/#646 as still open pending acceptance evidence. Recorded exact-head stack failures/cancellations and current release blockers.
+- 2026-11-29: Recorded 0/16 accepted planned points and 4/4 incomplete outcomes; no velocity or implementation/review/approval durations fabricated.
+- Original W48 planned dates and prior planning amendments remain preserved above. No actual-start/end dates were backfilled from planned dates.

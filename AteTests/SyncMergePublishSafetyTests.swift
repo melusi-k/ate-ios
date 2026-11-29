@@ -28,6 +28,7 @@ final class SyncMergePublishSafetyTests: XCTestCase {
     @MainActor
     func testLegacyAndAdditivePayloadsMergeWithoutTouchingExistingLocalData() async throws {
         let harness = StoreHarness()
+        defer { harness.close() }
         let local = RecipeCard(id: "local", title: "Keep soup")
         harness.store.recipes = [local]
         harness.sync.rows = [
@@ -44,12 +45,36 @@ final class SyncMergePublishSafetyTests: XCTestCase {
         XCTAssertTrue(harness.store.recipes.contains(local))
         XCTAssertTrue(harness.store.recipes.contains { $0.id == "legacy" && $0.title == "Old soup" })
         XCTAssertTrue(harness.store.recipes.contains { $0.id == "future" && $0.title == "New soup" })
-        harness.close()
+    }
+
+    @MainActor
+    func testUnencodableLocalRowHitsEncodeGuardAndPausesBeforeAnyChange() async throws {
+        let harness = StoreHarness()
+        defer { harness.close() }
+        let goodRecipe = RecipeCard(id: "keep", title: "Keep soup")
+        let goodItem = ShoppingItem(id: "good", name: "Beans", quantity: 1, unit: "bag")
+        var corrupted = ShoppingItem(id: "corrupt", name: "Rice", quantity: 2, unit: "kg")
+        corrupted.quantity = .infinity   // JSONEncoder's default strategy throws on non-finite floats
+        harness.store.recipes = [goodRecipe]
+        harness.store.shopping = [goodItem, corrupted]
+        // A valid, empty receipt: the remote preflight passes, so the pause can
+        // only come from the new local encode guard.
+        harness.sync.rows = []
+        await harness.store.syncNow()
+        guard case .failed(let message) = harness.store.syncState else {
+            return XCTFail("unencodable local row must pause the sync: \(harness.store.syncState)")
+        }
+        XCTAssertTrue(message.contains("1"), "skipped count must be surfaced: \(message)")
+        XCTAssertTrue(message.contains("could not be safely merged"), "new error wording: \(message)")
+        XCTAssertEqual(harness.store.recipes, [goodRecipe])
+        XCTAssertEqual(harness.store.shopping, [goodItem, corrupted])
+        XCTAssertEqual(harness.sync.pushes, 0)
     }
 
     @MainActor
     func testOneIncompatibleRowPausesWholeReceiptAndKeepsEveryLocalValue() async throws {
         let harness = StoreHarness()
+        defer { harness.close() }
         let local = RecipeCard(id: "keep", title: "Keep soup")
         let item = ShoppingItem(id: "s", name: "Beans", quantity: 1, unit: "bag")
         harness.store.recipes = [local]
@@ -70,7 +95,6 @@ final class SyncMergePublishSafetyTests: XCTestCase {
         XCTAssertEqual(harness.store.recipes, [local])
         XCTAssertEqual(harness.store.shopping, [item])
         XCTAssertEqual(harness.sync.pushes, 0)
-        harness.close()
     }
 }
 

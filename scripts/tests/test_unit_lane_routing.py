@@ -59,7 +59,8 @@ class UnitLaneRoutingTests(unittest.TestCase):
         today_home += ['TodayNavigationTests/testExplicitCollectionSelectionResolvesOneCanonicalRoot', 'TodayNavigationTests/testSheetOwnerTransfersExactlyOnceAcrossPushPopAndTabSwitch', 'TodayNavigationTests/testQuickAddRequestDismissAndSaveEffectsHappenExactlyOnce', 'TodayNavigationTests/testSystemSearchKeepsTheCollectionOnTheHomeStack', 'TodayNavigationTests/testAddAndTimerChromeFollowTabRootAndCanonicalCollectionRootOnly']
         journal_edit = ['JournalReflectionEditTests/testFailedEditKeepsCommittedReaderAndUnrelatedPendingWorkThenRetryCommits', 'JournalReflectionEditTests/testUnavailableEmptyMissingAndNonReflectionEditsReturnFalse']
         snapshot_walk = ['JournalDeleteSnapshotWalkTests/testTerminalButtonHasNoDescendants', 'JournalDeleteSnapshotWalkTests/testNestedAliasesRetainBothNodesAndOneTerminalDecision', 'JournalDeleteSnapshotWalkTests/testEqualFrameSiblingActionsRemainTwoLeaves', 'JournalDeleteSnapshotWalkTests/testDifferentIdentifierDescendantIsNotFiltered', 'JournalDeleteSnapshotWalkTests/testButtonsUnderNonbuttonContainersRemainReachable', 'JournalDeleteSnapshotWalkTests/testMismatchedLabelsDisabledAliasesAndFramesStayVisible']
-        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk))
+        timer_alerts_relay = ['TimerAlertsRelayTests/testScheduleDoesNotBlockCallerWhenNotificationIPCStalls', 'TimerAlertsRelayTests/testCancelDoesNotBlockCallerWhenNotificationIPCStalls', 'TimerAlertsRelayTests/testScheduleRecordsFailureSurfaceOnAlertError', 'TimerAlertsRelayTests/testScheduleSuccessClearsSeededFailureSurface', 'TimerAlertsRelayTests/testKitchenToggleRelayReturnsWithSynchronousSnapshotWhileAlertIPCStalled', 'TimerAlertsRelayTests/testScheduleComputesTriggerAfterRemovalFromRetainedEndDate', 'TimerAlertsRelayTests/testScheduleRefusesEndDateExpiredDuringRemovalAndRecordsRefusal', 'TimerAlertsRelayTests/testEraseWaitsForInFlightAddCallbackBeforeRemoving', 'TimerAlertsRelayTests/testStaleQueuedScheduleRejectedAfterClearAllEpoch', 'TimerAlertsRelayTests/testEraseReportsFailureWhenInFlightWorkCannotDrain', 'TimerAlertsRelayTests/testOlderCompletionCannotOverwriteNewerRecordedResult', 'TimerAlertsRelayTests/testNewerCompletionAfterOlderFailureReplacesRecordedResult']
+        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk + timer_alerts_relay))
         actual = (ROOT / 'scripts/full-unit-required.txt').read_text().splitlines()
         self.assertEqual(actual, union)
         for required in source_native_regressions + metadata:
@@ -80,9 +81,9 @@ class UnitLaneRoutingTests(unittest.TestCase):
         self.assertIn('"$total" -lt 1', self.full)
         self.assertIn('"$total" =~ ^[0-9]+$', self.full)
 
-    def test_no_new_mac_job_or_budget_increase(self):
-        self.assertEqual(self.compile.count('runs-on: xcode-27'), 2)
-        nutrition = self.compile.split('  build-nutrition:', 1)[1].split('  regression-suites:', 1)[0]
+    def test_reviewed_shards_keep_each_worker_budget(self):
+        self.assertEqual(self.compile.count('runs-on: xcode-27'), 3)
+        nutrition = self.compile.split('  nutrition-units:', 1)[1].split('  regression-suites:', 1)[0]
         self.assertIn('timeout-minutes: 45', nutrition)
         self.assertIn('-default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 480', self.full)
         self.assertIn('timeout-minutes: 110', self.compile)

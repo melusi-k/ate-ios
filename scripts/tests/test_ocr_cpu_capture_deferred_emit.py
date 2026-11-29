@@ -26,6 +26,9 @@ class OCRCpuCaptureDeferredEmitTests(unittest.TestCase):
         self.assertIn('rows.append(row)', mark)
         flush = source.split('func flush() {', 1)[1].split('\n    }\n', 1)[0]
         self.assertIn('Self.logger.notice(', flush)
+        # The autoclosure captures the class property explicitly (compile break 46278440335).
+        self.assertIn('trace=\\(self.trace,', flush)
+        self.assertNotIn('trace=\\(trace,', flush)
         self.assertIn('for row in pending', flush)
         self.assertIn('final class OCRCPUPhaseCapture: @unchecked Sendable', source)
         # Emission happens only after the caller is resumed, on both outcomes.

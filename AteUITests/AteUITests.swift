@@ -296,7 +296,7 @@ final class AteUITests: XCTestCase {
         let receipt = NamedRedReceipt(self, "cook-completion-history")
         captureAddTitleQuery = true
         defer { captureAddTitleQuery = false }
-        let stallDiagPath = NSTemporaryDirectory().appendingPathComponent("cook-stall-diag-\(UUID().uuidString).txt")
+        let stallDiagPath = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cook-stall-diag-\(UUID().uuidString).txt").path
         defer { drainCookStallDiagnostics(from: stallDiagPath) }
         receipt.step("launch-original-account-diagnostics", pixels: true) {
             launch(["-qaAccountJourneyAnimationDiagnostic", "-qaAddTitleQueryDiagnostic", "-qaCookStallDiagnosticsPath", stallDiagPath])

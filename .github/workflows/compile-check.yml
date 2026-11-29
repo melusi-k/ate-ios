@@ -187,7 +187,7 @@ jobs:
             -resultBundlePath "$RUNNER_TEMP/ate-test-results/cookplan-cancel-ui-tests.xcresult" \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 480 \
-            CODE_SIGNING_ALLOWED=NO || status=$?
+            CODE_SIGNING_ALLOWED=NO 2>&1 | python3 -u scripts/stream-ui-test-progress.py --selection cookplan-cancel-ui --log cookplan-cancel-ui-tests.log || status=$?
           stop_lifecycle
           trap - EXIT
           if [ "${status:-0}" -ne 0 ]; then

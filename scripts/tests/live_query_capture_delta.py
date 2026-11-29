@@ -4,6 +4,8 @@ import hashlib
 import json
 FIXTURE_SHA = '01131abe077872592d415aefb9917d7159f252b0c9a8d03df5417f8befd32908'
 def restore(key, raw):
+    from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
+    raw = restore_cook_stall_diag(key, raw)
     from journal_delete_snapshot_delta import restore as restore_snapshot
     raw = restore_snapshot(key, raw)
     from cookplan_cancel_phase_delta import restore as restore_cancel_phases

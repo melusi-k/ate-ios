@@ -1,3 +1,4 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 from recipe_streaming_delta import restore as pre_streaming
 """Add no-source boundary supplements native tests, not device qualification."""
 from pathlib import Path
@@ -34,7 +35,7 @@ class AddPromptSourceTests(unittest.TestCase):
         self.assertIn('XCTAssertTrue(backend.requests.isEmpty',source)
         self.assertIn('SourceRecipeFidelity.extraction(source)',source)
         self.assertIn('OnDeviceBackend(fallback:',source)
-        backend=pre_streaming('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())
+        backend=pre_streaming('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
         self.assertIn('func suggestRecipe(_ generation: RecipeDiscoveryGeneration)',backend)
         self.assertEqual(backend.count('createSuggestion(generation.prompt)'),1)
         self.assertNotIn('partialSink',backend)

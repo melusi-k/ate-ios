@@ -1233,7 +1233,7 @@ final class OCRCPUPhaseCapture: @unchecked Sendable {
         emittedRowCount += pending.count
         lock.unlock()
         for row in pending {
-            Self.logger.notice("trace=\(trace, privacy: .public) phase=\(row.phase, privacy: .public) wall_s=\(row.wall, privacy: .public) process_cpu_s=\(row.cpu, privacy: .public) active_cpus=\(row.activeCPUs, privacy: .public) thermal=\(row.thermal, privacy: .public) uptime=\(row.uptime, privacy: .public)")
+            Self.logger.notice("trace=\(self.trace, privacy: .public) phase=\(row.phase, privacy: .public) wall_s=\(row.wall, privacy: .public) process_cpu_s=\(row.cpu, privacy: .public) active_cpus=\(row.activeCPUs, privacy: .public) thermal=\(row.thermal, privacy: .public) uptime=\(row.uptime, privacy: .public)")
         }
     }
 }

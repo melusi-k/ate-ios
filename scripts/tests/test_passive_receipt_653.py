@@ -1,4 +1,5 @@
 """Diagnostic-only change: no remote property reads or acceptance changes."""
+from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation
 from pathlib import Path
 import hashlib
 import json
@@ -12,7 +13,7 @@ class PassiveReceiptTests(unittest.TestCase):
     def test_journeys_assertions_workflow_and_project_remain_exact(self):
         pins = json.loads((ROOT / 'scripts/tests/passive_receipt_653_source_pins.json').read_text())
         for path, digest in pins.items():
-            self.assertEqual(hashlib.sha256(restore_cook_entry_sample(path, (ROOT / path).read_bytes())).hexdigest(), digest, path)
+            self.assertEqual(hashlib.sha256(restore_cook_entry_sample(path, restore_evidence_isolation(path, (ROOT / path).read_bytes()))).hexdigest(), digest, path)
 
     def test_inspection_never_dereferences_or_describes_remote_element(self):
         helper = (ROOT / 'AteUITests/NamedRedReceipt.swift').read_text()

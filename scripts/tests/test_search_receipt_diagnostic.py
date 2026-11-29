@@ -1,3 +1,4 @@
+from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline
 from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation
 from approved_merge_composed import normalize
 from pathlib import Path
@@ -15,7 +16,7 @@ class SearchReceiptTests(unittest.TestCase):
             self.assertEqual(source.count(new),1)
             source=source.replace(new,old,1)
         self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), '99a4ca021c441c7398e7a59c0270b40494ae9b63b9b0bef061a4cd0ca77afe59')
-        workflow=normalize('main:.github/workflows/compile-check.yml', restore_evidence_isolation('.github/workflows/compile-check.yml', (ROOT/'.github/workflows/compile-check.yml').read_text()))
+        workflow=normalize('main:.github/workflows/compile-check.yml', restore_evidence_isolation('.github/workflows/compile-check.yml', restore_log_pipeline('.github/workflows/compile-check.yml', (ROOT/'.github/workflows/compile-check.yml').read_text())))
         self.assertEqual(workflow.count(WORKFLOW),1)
         self.assertEqual(hashlib.sha256(workflow.replace(WORKFLOW,'',1).encode()).hexdigest(), 'bd947a85e736a87bdc887475e0908050e4f8718f2314b34ce5cb07b03ea871c3')
     def test_native_input_contract_entire_file_unchanged(self):

@@ -1,3 +1,4 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 from recipe_streaming_delta import restore as pre_streaming
 """Exact import preservation plus typed creative boundary; not live model proof."""
 from pathlib import Path
@@ -14,14 +15,14 @@ class RecipeDiscoveryIntentSourceTests(unittest.TestCase):
     def test_exact_inverse_restores_all_three_parent_sources(self):
         contracts = json.loads((ROOT / 'scripts/tests/recipe_discovery_intent_inverse.json').read_text())
         for path, contract in contracts.items():
-            text = parent_source('explore',path,restore_deadline(path,(ROOT / path).read_text()))
+            text = parent_source('explore',path,restore_deadline(path,deferred(path,(ROOT / path).read_text())))
             self.assertEqual(hashlib.sha256(restore(path, text).encode()).hexdigest(), contract['parent_sha'])
             for fragment in contract['fragments']:
                 for changed in [text.replace(fragment['new'], '', 1), text + fragment['new']]:
                     with self.assertRaises(AssertionError): restore(path, changed)
 
     def test_only_typed_discovery_selects_private_creative_path(self):
-        source = pre_streaming('Ate/Services/OnDeviceBackend.swift',(ROOT / 'Ate/Services/OnDeviceBackend.swift').read_text())
+        source = pre_streaming('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT / 'Ate/Services/OnDeviceBackend.swift').read_text()))
         typed = source.split('func suggestRecipe(', 1)[1].split('private func parseRecipeResult', 1)[0]
         self.assertIn('RecipeDiscoveryGeneration', typed)
         self.assertIn('createSuggestion(generation.prompt)', typed)

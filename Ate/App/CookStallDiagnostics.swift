@@ -1,25 +1,33 @@
 #if DEBUG
 import Foundation
 import UIKit
-import OSLog
 import SwiftUI
 
 /// Diagnostics-only sampler for the inherited Cook Mode entry stall (#498
 /// follow-up): an app-side main-actor heartbeat plus cover-loading count, kept
-/// in a small ring buffer that the UI test drains through the accessibility
-/// tree and prints into the xcodebuild log - the artifact channel the job
-/// already retains - so the rows survive even when unified-log collection
-/// fails (run 46283797622, account-cooking: simulator-unified.log came back
-/// 339 bytes). Compiled DEBUG only and gated on the one explicit launch
-/// argument the cook-completion journey already passes; it starts no work and
-/// exposes no element otherwise.
+/// in a small bounded buffer that is mirrored to a plain file from a serial
+/// background queue. The UI test passes the file path as a launch argument and
+/// reads the file once at teardown - no accessibility query, no logger work on
+/// the main actor in the heartbeat window - and prints the rows into the
+/// xcodebuild log, the artifact channel the job already retains, so the rows
+/// survive even when unified-log collection fails (run 46283797622,
+/// account-cooking: simulator-unified.log came back 339 bytes). Compiled DEBUG
+/// only and gated on the one explicit launch argument the cook-completion
+/// journey already passes; it starts no work and writes no file otherwise.
 enum CookStallDiagnostics {
-    /// The UI test drains the buffer through this accessibility identifier.
-    static let bufferAccessibilityIdentifier = "qaCookStallDiagnosticsBuffer"
-
     @MainActor private(set) static var started = false
     @MainActor static let buffer = CookStallDiagnosticsBuffer()
-    private static let log = Logger(subsystem: "com.melusik.ate", category: "CookStallDiagnostic")
+
+    /// Present only when the UI test passed -qaCookStallDiagnosticsPath <path>.
+    /// UI-test launch arguments of the form -key value surface through
+    /// UserDefaults' argument domain. The path is a host path: iOS Simulator
+    /// processes share the host filesystem, and if the write ever fails the
+    /// drain simply finds no file - the test is never affected.
+    private static let sink: CookStallDiagnosticsFileSink? = {
+        guard let path = UserDefaults.standard.string(forKey: "qaCookStallDiagnosticsPath"),
+              !path.isEmpty else { return nil }
+        return CookStallDiagnosticsFileSink(path: path)
+    }()
 
     /// Same sample offsets as AccountJourneyAnimationDiagnostics, so the
     /// retained rows line up with the unified-log sampler when both collect.
@@ -60,14 +68,40 @@ enum CookStallDiagnostics {
         return row(kind: kind, offset: offset, elapsed: elapsed, windows: windows, coversLoading: CoverStore.shared.loading.count)
     }
 
+    /// The main actor's whole per-sample cost: one in-memory append and one
+    /// non-blocking handoff. Every byte of file work runs on the sink's serial
+    /// background queue, and nothing here logs.
     @MainActor static func emit(_ row: String) {
         buffer.append(row)
-        log.notice("\(row, privacy: .public)")
+        sink?.append(row)
     }
 }
 
-/// Bounded ring buffer behind the accessibility drain: capped so a long test
-/// can never grow it, and readable as one joined snapshot string.
+/// Serial background appender for the diagnostics file. The main actor only
+/// enqueues row strings; the file is created lazily and appended here, so a
+/// slow disk can never stall the heartbeat being observed. The buffer is
+/// bounded (a fixed 15 rows per sampler run), so the queue is bounded too.
+final class CookStallDiagnosticsFileSink: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "ate.qa.cook-stall-diagnostics.file-sink")
+    private let path: String
+    private var handle: FileHandle?
+
+    init(path: String) { self.path = path }
+
+    func append(_ row: String) {
+        queue.async {
+            if self.handle == nil {
+                FileManager.default.createFile(atPath: self.path, contents: nil)
+                self.handle = FileHandle(forWritingAtPath: self.path)
+            }
+            guard let data = (row + "\n").data(using: .utf8) else { return }
+            self.handle?.write(data)
+        }
+    }
+}
+
+/// Bounded buffer: capped so a long test can never grow it. Kept in memory so
+/// the rows are inspectable without any file or accessibility dependency.
 @MainActor @Observable final class CookStallDiagnosticsBuffer {
     static let maxRows = 40
     private(set) var rows: [String] = []
@@ -75,26 +109,6 @@ enum CookStallDiagnostics {
     func append(_ row: String) {
         rows.append(row)
         if rows.count > Self.maxRows { rows.removeFirst(rows.count - Self.maxRows) }
-    }
-}
-
-/// Hosts the diagnostics buffer in the accessibility tree with no visible or
-/// hittable surface: a 1x1 element with transparent glyphs behind the root
-/// content. The UI test reads its value once at teardown; nothing queries it
-/// live, so it cannot stall the test while the app is busy.
-struct CookStallDiagnosticsHost: View {
-    var body: some View {
-        if AppConfig.isUITesting,
-           ProcessInfo.processInfo.arguments.contains("-qaAccountJourneyAnimationDiagnostic") {
-            Text(" ")
-                .font(.system(size: 1))
-                .foregroundStyle(.clear)
-                .frame(width: 1, height: 1)
-                .clipped()
-                .accessibilityElement(children: .ignore)
-                .accessibilityIdentifier(CookStallDiagnostics.bufferAccessibilityIdentifier)
-                .accessibilityValue(CookStallDiagnostics.buffer.snapshot)
-        }
     }
 }
 #endif

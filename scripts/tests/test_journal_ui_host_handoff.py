@@ -1,4 +1,5 @@
 """Journal UI must not inherit a terminated unit host; coverage stays blocking."""
+from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline
 from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation
 from pathlib import Path
 import hashlib
@@ -25,7 +26,7 @@ class JournalUIHostHandoffTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     restore(path, mutant)
         for path, digest in contract()['protected_sha256'].items():
-            self.assertEqual(hashlib.sha256(restore_snapshot(path, restore_evidence_isolation(path, (ROOT / path).read_bytes()))).hexdigest(), digest, path)
+            self.assertEqual(hashlib.sha256(restore_snapshot(path, restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT / path).read_bytes())))).hexdigest(), digest, path)
 
     def test_journal_changes_only_the_duplicate_unit_selector(self):
         path = '.github/workflows/journal-open-state-ui.yml'

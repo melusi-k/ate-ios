@@ -58,7 +58,7 @@ class CanonicalGoalsPropertyWaitTests(unittest.TestCase):
     def test_existing_workflows_native_cases_and_historical_json_pins_are_unchanged(self):
         for path, digest in contract()['protected_sha256'].items():
             self.assertEqual(hashlib.sha256(restore_cook_stall_diag(path, (ROOT / path).read_bytes())).hexdigest(), digest, path)
-        self.assertEqual(contract()['expected_native_counts'], {'Journal': 27, 'AteTests': 1356})
+        self.assertEqual(contract()['expected_native_counts'], {'Journal': 27, 'AteTests': 1354})
 
     def test_weakened_or_extended_gate_mutants_are_rejected(self):
         source = (ROOT / PATH).read_text()

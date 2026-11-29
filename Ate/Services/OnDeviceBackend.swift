@@ -905,6 +905,9 @@ final class OnDeviceBackend: BackendService {
                         #endif
                         diagnostic?.mark(.ocrCompleted)
                         finish(.success(lines.joined(separator: "\n")))
+                        #if DEBUG
+                        cpuCapture?.flush()
+                        #endif
                     } catch {
                         #if DEBUG
                         cpuCapture?.mark("perform-error")
@@ -912,6 +915,9 @@ final class OnDeviceBackend: BackendService {
                         diagnostic?.mark(.performFailed)
                         diagnostic?.mark(.ocrFailed)
                         finish(.failure(error))
+                        #if DEBUG
+                        cpuCapture?.flush()
+                        #endif
                     }
                 }
             }
@@ -1181,21 +1187,54 @@ struct PhotoImportDiagnostics: Sendable {
 extension PhotoImportDiagnostics {
     /// Two actual OCR unit fixtures opt in via their already-supplied diagnostic.
     /// Per-worker six-point maximum, no polling or synchronization/timeout decision.
+    /// Rows are captured eagerly in mark and emitted only by flush after the caller
+    /// is resumed, so a blocked or frozen log pipeline cannot stretch the measured leg.
     func cpuCapture() -> OCRCPUPhaseCapture { OCRCPUPhaseCapture(trace: id) }
 }
 
-struct OCRCPUPhaseCapture {
+final class OCRCPUPhaseCapture: @unchecked Sendable {
+    struct Row: Equatable {
+        let phase: String
+        let wall: TimeInterval
+        let cpu: Double
+        let activeCPUs: Int
+        let thermal: Int
+        let uptime: TimeInterval
+    }
     let trace: String
     private let started = ProcessInfo.processInfo.systemUptime
     private let startedCPU = clock()
+    private let lock = NSLock()
+    private(set) var rows: [Row] = []
+    private(set) var emittedRowCount = 0
     private static let logger = Logger(subsystem: "com.melusik.ate", category: "photo-import-cpu")
+    init(trace: String) { self.trace = trace }
+    /// Captures values eagerly and never logs: nothing in the measured worker leg
+    /// can block on the unified-log pipeline.
     func mark(_ phase: String) {
-        let wall = ProcessInfo.processInfo.systemUptime - started
-        let cpu = Double(clock() - startedCPU) / Double(CLOCKS_PER_SEC)
         let info = ProcessInfo.processInfo
-        // CPU is THIS PROCESS aggregate, not Vision service or host CPU. Ratios
-        // are diagnostic only, never proof of contention or an optimization verdict.
-        Self.logger.notice("trace=\(trace, privacy: .public) phase=\(phase, privacy: .public) wall_s=\(wall, privacy: .public) process_cpu_s=\(cpu, privacy: .public) active_cpus=\(info.activeProcessorCount, privacy: .public) thermal=\(info.thermalState.rawValue, privacy: .public) uptime=\(info.systemUptime, privacy: .public)")
+        let row = Row(phase: phase,
+                      wall: info.systemUptime - started,
+                      cpu: Double(clock() - startedCPU) / Double(CLOCKS_PER_SEC),
+                      activeCPUs: info.activeProcessorCount,
+                      thermal: info.thermalState.rawValue,
+                      uptime: info.systemUptime)
+        lock.lock()
+        rows.append(row)
+        lock.unlock()
+    }
+    /// Emits every captured row in order after the caller has been resumed.
+    /// CPU is THIS PROCESS aggregate, not Vision service or host CPU. Ratios
+    /// are diagnostic only, never proof of contention or an optimization verdict.
+    func flush() {
+        lock.lock()
+        let pending = rows
+        rows = []
+        emittedRowCount += pending.count
+        lock.unlock()
+        for row in pending {
+            Self.logger.notice("trace=\(trace, privacy: .public) phase=\(row.phase, privacy: .public) wall_s=\(row.wall, privacy: .public) process_cpu_s=\(row.cpu, privacy: .public) active_cpus=\(row.activeCPUs, privacy: .public) thermal=\(row.thermal, privacy: .public) uptime=\(row.uptime, privacy: .public)")
+        }
     }
 }
 #endif

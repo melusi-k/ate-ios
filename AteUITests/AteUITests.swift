@@ -78,6 +78,17 @@ final class AteUITests: XCTestCase {
         add(a)
     }
 
+    /// Drains the app-side cook-stall diagnostics buffer (emitted only under
+    /// -qaAccountJourneyAnimationDiagnostic) into the xcodebuild log, the channel
+    /// this job already retains. Bounded and never failing: one existence probe
+    /// with a short allowance and no assertions, so the drain can neither hang
+    /// nor fail a test whose app never started the sampler.
+    private func drainCookStallDiagnostics() {
+        let probe = app.descendants(matching: .any)["qaCookStallDiagnosticsBuffer"].firstMatch
+        guard probe.waitForExistence(timeout: 2), let rows = probe.value as? String, !rows.isEmpty else { return }
+        for row in rows.split(separator: "\n") { print("QA-DIAG \(row)") }
+    }
+
     func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
     func text(_ s: String) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch
@@ -285,6 +296,7 @@ final class AteUITests: XCTestCase {
         let receipt = NamedRedReceipt(self, "cook-completion-history")
         captureAddTitleQuery = true
         defer { captureAddTitleQuery = false }
+        defer { drainCookStallDiagnostics() }
         receipt.step("launch-original-account-diagnostics", pixels: true) {
             launch(["-qaAccountJourneyAnimationDiagnostic", "-qaAddTitleQueryDiagnostic"])
         }

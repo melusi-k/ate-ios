@@ -1,4 +1,5 @@
 """Guard the cancel-background required registration, not native qualification."""
+from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline
 from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation
 from pathlib import Path
 import hashlib
@@ -14,7 +15,7 @@ NAMES = ['CookPlanCancelBackgroundTests/testCancelInBackgroundKeepsLocalCancelIm
 class CookPlanCancelRequiredTests(unittest.TestCase):
     def test_exact_inverse_and_mutants_fail_closed(self):
         for path, entry in contract()['files'].items():
-            source = restore_evidence_isolation(path, (ROOT / path).read_text())
+            source = restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT / path).read_text()))
             self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), entry['current_sha256'])
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), entry['parent_sha256'])

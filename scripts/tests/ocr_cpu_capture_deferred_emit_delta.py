@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib
 import json
-FIXTURE_SHA = 'e42c53d1c1753d6542c3996a5260602fbe6a3bc0e2c5c753b39f730418115605'
+FIXTURE_SHA = '0369cbbf85a2cb97f757b56a279874495ef02ec1c0f519b188426ed34e2fde77'
 
 def contract():
     payload = Path(__file__).with_name('ocr_cpu_capture_deferred_emit_inverse.json').read_bytes()

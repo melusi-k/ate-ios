@@ -1,4 +1,5 @@
 """Guard the snapshot-only query correction, not native qualification."""
+from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline
 from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation
 from pathlib import Path
 import hashlib
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class JournalDeleteSnapshotTests(unittest.TestCase):
     def test_exact_inverse_and_all_historical_pins(self):
         for path, entry in contract()['files'].items():
-            source = restore_cancel_required(path, restore_evidence_isolation(path, (ROOT / path).read_text()))
+            source = restore_cancel_required(path, restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT / path).read_text())))
             self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), entry['current_sha256'])
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), entry['parent_sha256'])
@@ -22,7 +23,7 @@ class JournalDeleteSnapshotTests(unittest.TestCase):
             for mutant in [source + '// unrelated', source[:-1]]:
                 with self.assertRaises(AssertionError): restore(path, mutant)
         for path, digest in contract()['protected_sha256'].items():
-            self.assertEqual(hashlib.sha256(restore_goals(path, restore_evidence_isolation(path, (ROOT / path).read_bytes()))).hexdigest(), digest, path)
+            self.assertEqual(hashlib.sha256(restore_goals(path, restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT / path).read_bytes())))).hexdigest(), digest, path)
 
     def test_every_journey_and_assertion_stays_byte_identical(self):
         path = 'AteUITests/JournalOpenStateUITests.swift'

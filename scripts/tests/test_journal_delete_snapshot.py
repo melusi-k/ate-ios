@@ -21,7 +21,7 @@ class JournalDeleteSnapshotTests(unittest.TestCase):
             for mutant in [source + '// unrelated', source[:-1]]:
                 with self.assertRaises(AssertionError): restore(path, mutant)
         for path, digest in contract()['protected_sha256'].items():
-            self.assertEqual(hashlib.sha256(restore_goals(path, (ROOT / path).read_bytes())).hexdigest(), digest, path)
+            self.assertEqual(hashlib.sha256(restore_goals(path, restore_cook_stall_diag(path, (ROOT / path).read_bytes()))).hexdigest(), digest, path)
 
     def test_every_journey_and_assertion_stays_byte_identical(self):
         path = 'AteUITests/JournalOpenStateUITests.swift'

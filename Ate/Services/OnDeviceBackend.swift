@@ -571,15 +571,34 @@ final class OnDeviceBackend: BackendService {
     /// Sessions kept per recipe id so Ask Ate ("Make this vegan") revises the card in the SAME conversation.
     @available(iOS 26.0, *) @MainActor private static var sessions: [String: LanguageModelSession] = [:]
     @available(iOS 26.0, *) @MainActor private static var warm: LanguageModelSession?
+    /// Single-flight marker for the warm-up load below.
+    @available(iOS 26.0, *) @MainActor private static var warming = false
+    /// Test seam: the blocking warm-up load (session creation + model prewarm). prewarm() runs it
+    /// OFF the main actor; only publishing the finished session touches the main actor.
+    @available(iOS 26.0, *) @MainActor static var warmSessionLoad: @Sendable () async -> LanguageModelSession = {
+        let s = makeSession(tools: [RegionalDishTool()], input: .prompt)
+        s.prewarm()
+        return s
+    }
+    /// Test seam: the availability gate, so scheduling tests need no real model.
+    @MainActor static var prewarmIsAvailable: () -> Bool = { isModelAvailable }
+    /// Test-only view/reset for the warm-up state; production paths use `warm`/`warming` directly.
+    @available(iOS 26.0, *) @MainActor static var prewarmSessionIsReady: Bool { warm != nil }
+    @available(iOS 26.0, *) @MainActor static func resetPrewarmForTesting() { warm = nil; warming = false }
     #endif
 
     /// Called when the Add recipe sheet opens: loads the model + prompt-instructions prefix ahead of the tap.
+    /// The load blocks for seconds (CI run 46302636885: a 14.5s main-actor block while the sheet was open),
+    /// so it runs off the main actor; only publishing the session touches the main actor.
     @MainActor static func prewarm() {
         #if canImport(FoundationModels)
-        if #available(iOS 26.0, *), isModelAvailable, warm == nil {
-            let s = makeSession(tools: [RegionalDishTool()], input: .prompt)
-            s.prewarm()
-            warm = s
+        if #available(iOS 26.0, *), prewarmIsAvailable(), warm == nil, !warming {
+            warming = true
+            Task {
+                let s = await warmSessionLoad()
+                warm = s
+                warming = false
+            }
         }
         #endif
     }

@@ -13,8 +13,17 @@ class CookStallDiagnosticsGuard(unittest.TestCase):
         diag = (ROOT / DIAG).read_text()
         for token in ['CookStallDiagnosticsFileSink', 'qaCookStallDiagnosticsPath',
                       'drift_ms=', 'coversLoading=', 'maxRows = 40', 'queue.async',
-                      'startIfRequested', '-qaAccountJourneyAnimationDiagnostic']:
+                      'startIfRequested', '-qaAccountJourneyAnimationDiagnostic',
+                      'write(contentsOf: data)', 'disabledPaths', 'cook-stall-diag.txt',
+                      'NSTemporaryDirectory()']:
             self.assertIn(token, diag)
+        # Inert-on-failure contract: throwing write inside a catch that disables
+        # the destination; no legacy exceptions-raising write, no retry, no log.
+        self.assertNotIn('self.handles[path]?.write(data)', diag)
+        self.assertNotIn('FileHandle(forWritingAtPath:', diag)
+        workflow = (ROOT / '.github/workflows/compile-check.yml').read_text()
+        self.assertIn('xcrun simctl get_app_container "$SIM_ID" com.melusik.ate data', workflow)
+        self.assertIn('cook-completion-window/cook-stall-diag.txt', workflow)
         ui = (ROOT / UITEST).read_text()
         for token in ['drainCookStallDiagnostics(from: stallDiagPath)',
                       'FileManager.default.contents(atPath: path)',

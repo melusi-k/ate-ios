@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib
 import json
-FIXTURE_SHA = 'b3c7e26ef782edcf5f99988174bd331cc7d18a54bcf654f38be0250e338f1e7a'
+FIXTURE_SHA = '0898db98ecd775524edf88503fa4fc815e99b97e45a102bbce326fdf43136a9f'
 
 def contract():
     payload = Path(__file__).with_name('canonical_goals_property_wait_inverse.json').read_bytes()
@@ -10,6 +10,8 @@ def contract():
     return json.loads(payload)
 
 def restore(key, raw):
+    from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
+    raw = restore_cook_stall_diag(key, raw)
     path = key.split(':', 1)[-1]
     c = contract()
     if path not in c['files']:

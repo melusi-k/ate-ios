@@ -78,15 +78,15 @@ final class AteUITests: XCTestCase {
         add(a)
     }
 
-    /// Drains the app-side cook-stall diagnostics buffer (emitted only under
-    /// -qaAccountJourneyAnimationDiagnostic) into the xcodebuild log, the channel
-    /// this job already retains. Bounded and never failing: one existence probe
-    /// with a short allowance and no assertions, so the drain can neither hang
-    /// nor fail a test whose app never started the sampler.
-    private func drainCookStallDiagnostics() {
-        let probe = app.descendants(matching: .any)["qaCookStallDiagnosticsBuffer"].firstMatch
-        guard probe.waitForExistence(timeout: 2), let rows = probe.value as? String, !rows.isEmpty else { return }
-        for row in rows.split(separator: "\n") { print("QA-DIAG \(row)") }
+    /// Drains the app-side cook-stall diagnostics file (written only under
+    /// -qaAccountJourneyAnimationDiagnostic with -qaCookStallDiagnosticsPath) into
+    /// the xcodebuild log, the channel this job already retains. No accessibility
+    /// query and no assertions: one bounded local file read, so the drain can
+    /// neither hang nor fail a test whose app never wrote the file.
+    private func drainCookStallDiagnostics(from path: String) {
+        guard let data = FileManager.default.contents(atPath: path),
+              let text = String(data: data, encoding: .utf8), !text.isEmpty else { return }
+        for row in text.split(separator: "\n") { print("QA-DIAG \(row)") }
     }
 
     func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
@@ -296,9 +296,10 @@ final class AteUITests: XCTestCase {
         let receipt = NamedRedReceipt(self, "cook-completion-history")
         captureAddTitleQuery = true
         defer { captureAddTitleQuery = false }
-        defer { drainCookStallDiagnostics() }
+        let stallDiagPath = NSTemporaryDirectory().appendingPathComponent("cook-stall-diag-\(UUID().uuidString).txt")
+        defer { drainCookStallDiagnostics(from: stallDiagPath) }
         receipt.step("launch-original-account-diagnostics", pixels: true) {
-            launch(["-qaAccountJourneyAnimationDiagnostic", "-qaAddTitleQueryDiagnostic"])
+            launch(["-qaAccountJourneyAnimationDiagnostic", "-qaAddTitleQueryDiagnostic", "-qaCookStallDiagnosticsPath", stallDiagPath])
         }
         receipt.step("assert-launched-foreground") { XCTAssertEqual(app.state, .runningForeground) }
         receipt.step("open-saved-recipe-collection", pixels: true) { openLibraryCollection() }

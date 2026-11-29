@@ -4,6 +4,8 @@ import hashlib
 import json
 FIXTURE_SHA = '789f6bd58243ccb1732c7cc9ceb2042ea52ef3d02fe9b4f94214c69187f68769'
 def restore(key, raw):
+    from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
+    raw = restore_cook_stall_diag(key, raw)
     path = key.split(':', 1)[-1]
     payload = Path(__file__).with_name('cookplan_cancel_phase_inverse.json').read_bytes()
     assert hashlib.sha256(payload).hexdigest() == FIXTURE_SHA

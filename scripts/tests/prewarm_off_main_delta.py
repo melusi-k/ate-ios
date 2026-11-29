@@ -34,17 +34,21 @@ NEW_BACKEND='''    #if canImport(FoundationModels)
     @MainActor static var prewarmIsAvailable: () -> Bool = { isModelAvailable }
     /// Test-only view/reset for the warm-up state; production paths use `warm`/`warming` directly.
     @available(iOS 26.0, *) @MainActor static var prewarmSessionIsReady: Bool { warm != nil }
-    @available(iOS 26.0, *) @MainActor static func resetPrewarmForTesting() { warm = nil; warming = false }
+    /// The scheduled warm-up task, exposed so tests can join it before asserting or resetting.
+    @available(iOS 26.0, *) @MainActor private(set) static var warmTask: Task<Void, Never>?
+    @available(iOS 26.0, *) @MainActor static func resetPrewarmForTesting() { warm = nil; warming = false; warmTask = nil }
     #endif
 
     /// Called when the Add recipe sheet opens: loads the model + prompt-instructions prefix ahead of the tap.
-    /// The load blocks for seconds (CI run 46302636885: a 14.5s main-actor block while the sheet was open),
-    /// so it runs off the main actor; only publishing the session touches the main actor.
+    /// The load can block for seconds, so it must not hold the main actor: on CI run 46302636885 the main
+    /// actor was occupied 75.0-89.5s while the Add recipe sheet was open, and this load is the leading
+    /// hypothesis (unverified: no stack attribution exists, and the fast later generation does not prove
+    /// a warmed session was used). Only publishing the session touches the main actor.
     @MainActor static func prewarm() {
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *), prewarmIsAvailable(), warm == nil, !warming {
             warming = true
-            Task {
+            warmTask = Task {
                 let s = await warmSessionLoad()
                 warm = s
                 warming = false

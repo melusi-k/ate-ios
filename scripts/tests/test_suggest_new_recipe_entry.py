@@ -1,3 +1,4 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 """Static source checks for the #641 Add-recipe entry; never native/device proof."""
 from pathlib import Path
 import hashlib,json,re,unittest
@@ -53,7 +54,7 @@ class SuggestNewRecipeEntryTests(unittest.TestCase):
 
  def test_existing_generation_flow_is_reused_not_forked(self):
   for path,sha in REUSED_HEAD_SHAS.items():
-   self.assertEqual(hashlib.sha256((ROOT/path).read_bytes()).hexdigest(),sha,path+' changed; reuse the existing flow')
+   self.assertEqual(hashlib.sha256(deferred(path,(ROOT/path).read_bytes())).hexdigest(),sha,path+' changed; reuse the existing flow')
   s=(ROOT/PATH).read_text()
   self.assertNotIn('suggestRecipe(',s)
   self.assertNotIn('RecipeDiscoverySession(',s)

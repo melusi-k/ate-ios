@@ -3,6 +3,7 @@ from pathlib import Path
 import hashlib
 import unittest
 import yaml
+from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline
 from cookplan_cancel_evidence_isolation_delta import contract, restore
 ROOT = Path(__file__).resolve().parents[2]
 PATH = '.github/workflows/compile-check.yml'
@@ -10,7 +11,7 @@ PATH = '.github/workflows/compile-check.yml'
 class CookPlanCancelEvidenceIsolationTests(unittest.TestCase):
     def test_exact_inverse_and_mutants_fail_closed(self):
         entry = contract()['files'][PATH]
-        source = (ROOT / PATH).read_text()
+        source = restore_log_pipeline(PATH, (ROOT / PATH).read_text())
         self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), entry['current_sha256'])
         old = restore(PATH, source)
         self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), entry['parent_sha256'])
@@ -47,12 +48,12 @@ class CookPlanCancelEvidenceIsolationTests(unittest.TestCase):
         for token in ['-default-test-execution-time-allowance 240', '-maximum-test-execution-time-allowance 480',
                       "-only-testing:AteUITests/NutritionDiaryUITests", 'test-timeouts-enabled YES']:
             self.assertIn(token, source)
-        old = restore(PATH, source)
+        old = restore(PATH, restore_log_pipeline(PATH, source))
         for token in ['-only-testing:', '-skip-testing:', 'exit 1']:
             self.assertGreaterEqual(source.count(token), old.count(token), token)
         self.assertEqual(source.count('CookPlanUITests testSavedRecipePlanWithoutReminderCanBeReopenedAndCancelled'), 1)
 
     def test_workflow_still_parses_with_unchanged_job_topology(self):
         spec = yaml.safe_load((ROOT / PATH).read_text())
-        old = yaml.safe_load(restore(PATH, (ROOT / PATH).read_text()))
+        old = yaml.safe_load(restore(PATH, restore_log_pipeline(PATH, (ROOT / PATH).read_text())))
         self.assertEqual(spec['jobs'].keys(), old['jobs'].keys())

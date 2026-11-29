@@ -28,7 +28,7 @@ class PrewarmOffMainTests(unittest.TestCase):
         # closure; the @MainActor entry point merely schedules it and publishes the session.
         self.assertNotIn('makeSession(',body)
         self.assertNotIn('s.prewarm()',body)
-        self.assertIn('Task {',body)
+        self.assertIn('warmTask = Task {',body)
         self.assertIn('let s = await warmSessionLoad()',body)
         self.assertIn('warm = s',body)
         self.assertIn('warming = false',body)
@@ -38,7 +38,11 @@ class PrewarmOffMainTests(unittest.TestCase):
         self.assertIn('let s = makeSession(tools: [RegionalDishTool()], input: .prompt)',seam)
         self.assertIn('s.prewarm()',seam)
         self.assertIn('@MainActor static var prewarmIsAvailable: () -> Bool = { isModelAvailable }',source)
-        self.assertIn('@MainActor static func resetPrewarmForTesting() { warm = nil; warming = false }',source)
+        self.assertIn('@MainActor static func resetPrewarmForTesting() { warm = nil; warming = false; warmTask = nil }',source)
+        self.assertIn('@available(iOS 26.0, *) @MainActor private(set) static var warmTask: Task<Void, Never>?',source)
+        # Causation stays a hypothesis in code comments (reviewer 1 on #672): no stack attribution exists.
+        self.assertIn('hypothesis (unverified',source)
+        self.assertNotIn('a 14.5s main-actor block while the sheet was open),\n        /// so it runs off the main actor',source)
         # The Add recipe sheet call site is unchanged: still a plain main-actor prewarm() call.
         sheet=(ROOT/'Ate/Views/AddRecipeSheet.swift').read_text()
         self.assertIn('OnDeviceBackend.prewarm()',sheet)
@@ -49,9 +53,15 @@ class PrewarmOffMainTests(unittest.TestCase):
         native=(ROOT/NATIVE).read_text()
         for name in TESTS:
             self.assertIn('func '+name.split('/')[1]+'(',native)
-        for token in ['Thread.isMainThread','await Task.yield()','prewarmSessionIsReady','resetPrewarmForTesting()',
-                      'prewarmIsAvailable = { true }','prewarmIsAvailable = { false }','@unchecked Sendable']:
+        for token in ['Thread.isMainThread','withCheckedContinuation','waitUntilStarted()','waitUntilReleased()',
+                      'control.release()','await OnDeviceBackend.warmTask?.value','XCTAssertNil(OnDeviceBackend.warmTask',
+                      'prewarmSessionIsReady','resetPrewarmForTesting()','prewarmIsAvailable = { true }',
+                      'prewarmIsAvailable = { false }','@unchecked Sendable','try await super.tearDown()',
+                      'hypothesis (unverified']:
             self.assertIn(token,native)
+        # Completion synchronization is explicit: no timing-based waiting anywhere in the native test.
+        self.assertNotIn('Task.yield()',native)
+        self.assertNotIn('Task.sleep',native)
         required=(ROOT/REQUIRED).read_text()
         parent=restore(REQUIRED,required)
         self.assertEqual(required,parent+NEW_REQUIRED.split('\n',1)[1]+'\n')

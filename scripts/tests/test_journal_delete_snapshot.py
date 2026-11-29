@@ -1,3 +1,4 @@
+from sync_merge_publish_safety_delta import restore as syncmerge
 from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 """Guard the snapshot-only query correction, not native qualification."""
 from pathlib import Path
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 class JournalDeleteSnapshotTests(unittest.TestCase):
     def test_exact_inverse_and_all_historical_pins(self):
         for path, entry in contract()['files'].items():
-            source = deferred(path,(ROOT / path).read_text())
+            source = deferred(path,syncmerge(path,(ROOT / path).read_text()))
             self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), entry['current_sha256'])
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), entry['parent_sha256'])
@@ -21,11 +22,11 @@ class JournalDeleteSnapshotTests(unittest.TestCase):
             for mutant in [source + '// unrelated', source[:-1]]:
                 with self.assertRaises(AssertionError): restore(path, mutant)
         for path, digest in contract()['protected_sha256'].items():
-            self.assertEqual(hashlib.sha256(restore_goals(path, deferred(path,(ROOT / path).read_bytes()))).hexdigest(), digest, path)
+            self.assertEqual(hashlib.sha256(restore_goals(path, deferred(path,syncmerge(path,(ROOT / path).read_bytes())))).hexdigest(), digest, path)
 
     def test_every_journey_and_assertion_stays_byte_identical(self):
         path = 'AteUITests/JournalOpenStateUITests.swift'
-        current = deferred(path,(ROOT / path).read_text()); old = restore(path, current)
+        current = deferred(path,syncmerge(path,(ROOT / path).read_text())); old = restore(path, current)
         start = '    private func uniqueDeleteAlertAction'; end = '    private func any('
         split = lambda s: (s.split(start, 1)[0], s.split(end, 1)[1])
         self.assertEqual(split(current), split(old))
@@ -51,7 +52,7 @@ class JournalDeleteSnapshotTests(unittest.TestCase):
         self.assertNotIn('result.append(root)', code)
 
     def test_shared_exact_helper_compiles_in_existing_native_unit_target(self):
-        path = 'project.yml'; source = deferred(path,(ROOT / path).read_text()); parent = restore(path, source)
+        path = 'project.yml'; source = deferred(path,syncmerge(path,(ROOT / path).read_text())); parent = restore(path, source)
         spec = yaml.safe_load(source); old = yaml.safe_load(parent)
         self.assertEqual(spec['targets'].keys(), old['targets'].keys())
         added = 'AteUITests/JournalDeleteSnapshotWalk.swift'
@@ -59,7 +60,7 @@ class JournalDeleteSnapshotTests(unittest.TestCase):
         self.assertEqual(spec['targets']['AteUITests'], old['targets']['AteUITests'])
 
     def test_six_native_adversarial_cases_remain_mandatory(self):
-        path = 'scripts/full-unit-required.txt'; source = deferred(path,(ROOT / path).read_text()); parent = restore(path, source)
+        path = 'scripts/full-unit-required.txt'; source = deferred(path,syncmerge(path,(ROOT / path).read_text())); parent = restore(path, source)
         required = contract()['required_native']
         self.assertEqual(source, parent + '\n'.join(required) + '\n')
         self.assertEqual(len(source.splitlines()), len(set(source.splitlines())))

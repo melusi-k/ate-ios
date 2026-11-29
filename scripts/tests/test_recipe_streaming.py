@@ -1,3 +1,4 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 from source_refusal_wording_delta import restore as pre_wording
 from source_review_state_delta import restore as pre_review_state
 from recipe_content_admission_delta import restore as pre_content_admission
@@ -10,7 +11,7 @@ ROOT=Path(__file__).resolve().parents[2]
 class RecipeStreamingPreflight(unittest.TestCase):
     def test_exact_inverse_rejects_missing_duplicate_and_unrelated_mutants(self):
         for path,c in json.loads((ROOT/'scripts/tests/recipe_streaming_inverse.json').read_text()).items():
-            s=pre_wording(path,pre_review_state(path,pre_content_admission(path,(ROOT/path).read_text())))
+            s=pre_wording(path,pre_review_state(path,pre_content_admission(path,deferred(path,(ROOT/path).read_text()))))
             self.assertEqual(hashlib.sha256(restore(path,s).encode()).hexdigest(),c['parent_sha'])
             # Fragments are live at their own chain stage: the #646 button restyle sits
             # above this layer, so fragment mutants are built after it is stripped.
@@ -19,7 +20,7 @@ class RecipeStreamingPreflight(unittest.TestCase):
                 for changed in [stage.replace(f['new'],'',1),stage+f['new'],stage+'// unrelated\n']:
                     with self.assertRaises(AssertionError):restore(path,changed)
     def test_per_request_first_pass_streams_have_no_global_sink_or_second_pass(self):
-        s=(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()
+        s=deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())
         for name,end in [('extractSourceLines','func rerunRecipe'),('generateSuggestion','private func parseRecipeResult')]:
             section=s.split('static func '+name,1)[1].split(end,1)[0]
             self.assertEqual(section.count('session.streamResponse('),1)

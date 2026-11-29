@@ -2,11 +2,12 @@ from approved_merge_composed import normalize
 from cook_recorded_recipe_query_delta import restore as restore_recorded_recipe
 from pathlib import Path
 import hashlib,unittest,subprocess,yaml
+from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 ROOT=Path(__file__).resolve().parents[2]
 class AccountJourneyDiagnosticTests(unittest.TestCase):
     def test_original_entire_ui_sources_retained(self):
         for file,digest in {'AteUITests/CookingTrackerEntryUITests.swift': '4e403c9f0c3e36db7972139d823c68ae8373037beef9c62591ca3a7072f82883', 'AteUITests/AteUITests.swift': '5484221d8e4c89265c1d6601413fa74abe7c3c67e8093ec85e09a220fa243ad9'}.items():
-            s=normalize('source:'+file,restore_recorded_recipe('source:'+file,(ROOT/file).read_text())).replace('["-qaAccountJourneyAnimationDiagnostic"]','').replace(', "-qaPresentationReturnDiagnostic"','').replace('        shot("68-journal-after-native-back-before-original-predicate")\n','')
+            s=normalize('source:'+file,restore_recorded_recipe('source:'+file,restore_cook_stall_diag('source:'+file,(ROOT/file).read_text()))).replace('["-qaAccountJourneyAnimationDiagnostic"]','').replace(', "-qaPresentationReturnDiagnostic"','').replace('        shot("68-journal-after-native-back-before-original-predicate")\n','')
             import re
             s=re.sub(r'    private func startupDiagnosticMark\(_ phase: String\) \{.*?\n    \}\n', '', s, flags=re.S)
             s='\n'.join(line for line in s.split('\n') if 'startupDiagnosticMark(' not in line)

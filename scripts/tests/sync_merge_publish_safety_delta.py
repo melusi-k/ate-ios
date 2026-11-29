@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib
 import json
-FIXTURE_SHA = '62f2a96ce43b3cc9e787553207a6cd7701a2784538584f497cd9a42b268a012f'
+FIXTURE_SHA = '83e62aa416c345b1fea6297142517787f6bd056dbacce03f5824e59a9257478a'
 
 def contract():
     payload = Path(__file__).with_name('sync_merge_publish_safety_inverse.json').read_bytes()

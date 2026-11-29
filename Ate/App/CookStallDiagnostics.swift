@@ -34,7 +34,7 @@ enum CookStallDiagnostics {
            !hostPath.isEmpty {
             paths.append(hostPath)
         }
-        paths.append(NSTemporaryDirectory().appendingPathComponent("cook-stall-diag.txt"))
+        paths.append(URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cook-stall-diag.txt").path)
         return paths
     }())
 

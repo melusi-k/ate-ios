@@ -11,8 +11,6 @@ def contract():
     return json.loads(payload)
 
 def restore(key, raw):
-    from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
-    raw = restore_cook_stall_diag(key, raw)
     raw = restore_goals(key, raw)
     path = key.split(':', 1)[-1]
     c = contract()

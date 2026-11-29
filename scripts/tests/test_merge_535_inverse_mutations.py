@@ -4,6 +4,7 @@ import importlib,json,unittest
 from unittest.mock import patch
 from approved_merge_composed import normalize
 from cook_recorded_recipe_query_delta import restore as restore_recorded_recipe
+from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 ROOT=Path(__file__).resolve().parents[2]
 
 class Merge535InverseMutationTests(unittest.TestCase):
@@ -53,7 +54,7 @@ class Merge535InverseMutationTests(unittest.TestCase):
                 continue
             from named_ui_red_rewrite_delta import restore as restore_named_reds
             from ui_progress_stream_delta import restore as restore_progress
-            raw=restore_named_reds(key,restore_progress(key,restore_recorded_recipe(key,(ROOT/contract['path']).read_text())))
+            raw=restore_cook_stall_diag(key,restore_named_reds(key,restore_progress(key,restore_recorded_recipe(key,(ROOT/contract['path']).read_text()))))
             for fragment in contract['inverse_fragments']:
                 old=fragment['merged_fragment']
                 with self.subTest(contract=key,fragment=old[:60]):

@@ -1,4 +1,5 @@
 from group28_swipe_target_delta import restore as pre_swipe_target
+from cook_recorded_recipe_query_delta import restore as restore_recorded_recipe
 """Fixture audit and preservation checks, not native/UI qualification."""
 from pathlib import Path
 import hashlib,json,re,unittest,yaml
@@ -10,7 +11,7 @@ class AllUIPromptSourceTests(unittest.TestCase):
 
     def test_exact_parent_reconstruction_and_all_inverse_mutants(self):
         for path,contract in self.contracts().items():
-            source=pre_swipe_target(path,(ROOT/path).read_text())
+            source=pre_swipe_target(path,restore_recorded_recipe(path,(ROOT/path).read_text()))
             self.assertEqual(hashlib.sha256(restore(path,source).encode()).hexdigest(),contract['parent_sha'])
             self.assertEqual(restore('source:'+path,source),restore('main:'+path,source))
             self.assertEqual(restore(path,source.encode()),restore(path,source).encode())
@@ -21,7 +22,7 @@ class AllUIPromptSourceTests(unittest.TestCase):
     def test_every_original_assertion_wait_launch_and_generate_remains(self):
         for path in self.contracts():
             if not path.endswith('.swift'):continue
-            source=pre_swipe_target(path,(ROOT/path).read_text());parent=restore(path,source)
+            source=pre_swipe_target(path,restore_recorded_recipe(path,(ROOT/path).read_text()));parent=restore(path,source)
             # #642 rename slice: files outside the today-tab chain still carry the renamed text at
             # this stage (chain-covered files are restored to the pre-rename original by
             # pre_swipe_target); inverse-map the rename there so the audit compares like for like.

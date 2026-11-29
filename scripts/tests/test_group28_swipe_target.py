@@ -1,6 +1,7 @@
 from pathlib import Path
 import unittest
 from group28_swipe_target_delta import restore,OLD,NEW
+from cook_recorded_recipe_query_delta import restore as restore_recorded_recipe
 ROOT=Path(__file__).resolve().parents[2]
 class Group28SwipeTarget(unittest.TestCase):
     def test_only_single_gesture_target_changes_and_original_assertions_remain(self):
@@ -13,7 +14,7 @@ class Group28SwipeTarget(unittest.TestCase):
                       'wait(text("Added to Favourites"), 3)']:
             self.assertIn(token,section)
         self.assertNotIn('a.swipeRight()',section)
-        parent=restore('AteUITests/AteUITests.swift',source)
+        parent=restore('AteUITests/AteUITests.swift',restore_recorded_recipe('AteUITests/AteUITests.swift',source))
         self.assertIn(OLD,parent)
         self.assertNotIn(NEW,parent)
         for mutant in [source.replace(NEW,'',1), source+NEW]:

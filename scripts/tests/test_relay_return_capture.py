@@ -1,3 +1,4 @@
+from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline
 from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation
 from approved_merge_composed import normalize
 from pathlib import Path
@@ -13,4 +14,4 @@ def restore_relay_return_capture(test,source,file):
 class RelayReturnCaptureTests(unittest.TestCase):
     def test_every_original_file_reconstructs(self):
         for file in CHANGES:
-            self.assertEqual(hashlib.sha256(restore_relay_return_capture(self,normalize('source:'+file,restore_evidence_isolation(file,(ROOT/file).read_text())),file).encode()).hexdigest(),HASHES[file])
+            self.assertEqual(hashlib.sha256(restore_relay_return_capture(self,normalize('source:'+file,restore_evidence_isolation(file,restore_log_pipeline(file,(ROOT/file).read_text()))),file).encode()).hexdigest(),HASHES[file])

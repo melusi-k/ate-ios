@@ -1,3 +1,4 @@
+from sync_merge_publish_safety_delta import restore as syncmerge
 from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 """Same-property, same-cap observation candidate. Not native qualification."""
 from pathlib import Path
@@ -11,7 +12,7 @@ PATH = 'AteUITests/CanonicalUpgradeUITests.swift'
 class CanonicalGoalsPropertyWaitTests(unittest.TestCase):
     def test_exact_inverse_is_idempotent_and_rejects_unrelated_changes(self):
         for path, entry in contract()['files'].items():
-            source = deferred(path,(ROOT / path).read_bytes())
+            source = deferred(path,syncmerge(path,(ROOT / path).read_bytes()))
             self.assertEqual(hashlib.sha256(source).hexdigest(), entry['current_sha256'])
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old).hexdigest(), entry['parent_sha256'])
@@ -57,7 +58,7 @@ class CanonicalGoalsPropertyWaitTests(unittest.TestCase):
 
     def test_existing_workflows_native_cases_and_historical_json_pins_are_unchanged(self):
         for path, digest in contract()['protected_sha256'].items():
-            self.assertEqual(hashlib.sha256(deferred(path,(ROOT / path).read_bytes())).hexdigest(), digest, path)
+            self.assertEqual(hashlib.sha256(deferred(path,syncmerge(path,(ROOT / path).read_bytes()))).hexdigest(), digest, path)
         self.assertEqual(contract()['expected_native_counts'], {'Journal': 27, 'AteTests': 1354})
 
     def test_weakened_or_extended_gate_mutants_are_rejected(self):

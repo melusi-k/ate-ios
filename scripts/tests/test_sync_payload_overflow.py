@@ -1,3 +1,4 @@
+from sync_merge_publish_safety_delta import restore as syncmerge
 """Source/ledger/inverse checks only. These do not qualify native Swift."""
 from pathlib import Path
 import hashlib,json,re,unittest
@@ -6,7 +7,7 @@ ROOT=Path(__file__).resolve().parents[2]
 class SyncPayloadOverflowPreflight(unittest.TestCase):
     def test_exact_inverse_refuses_missing_duplicate_or_unrelated_delta(self):
         for path,c in json.loads((ROOT/'scripts/tests/sync_payload_overflow_inverse.json').read_text()).items():
-            source=(ROOT/path).read_text()
+            source=syncmerge(path,(ROOT/path).read_text())
             self.assertEqual(hashlib.sha256(restore(path,source).encode()).hexdigest(),c['parent_sha'])
             for f in c['fragments']:
                 for mutation in [source.replace(f['new'],'',1),source+f['new'],source+'// unrelated\n']:

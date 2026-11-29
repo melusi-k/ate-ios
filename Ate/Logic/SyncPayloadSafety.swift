@@ -10,6 +10,15 @@ enum SyncPayloadSafety {
             "Sync paused: \(count) incompatible server row(s). Your local data is unchanged."
         }
     }
+    /// Merged rows that cannot decode, or local rows that cannot be encoded
+    /// for merge input. Surfaced with its count; the publish never silently
+    /// drops them (#498).
+    struct Unmergeable: LocalizedError, Equatable {
+        let count: Int
+        var errorDescription: String? {
+            "Sync paused: \(count) row(s) could not be safely merged. No further changes were applied."
+        }
+    }
     static func validate(_ rows: [SyncRecord], owner: String) throws {
         let failures = rows.filter { !isCompatible($0, owner: owner) }.count
         if failures > 0 { throw Incompatible(count: failures) }

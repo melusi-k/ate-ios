@@ -1,3 +1,4 @@
+from sync_merge_publish_safety_delta import restore as syncmerge
 from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 """Journal UI must not inherit a terminated unit host; coverage stays blocking."""
 from pathlib import Path
@@ -16,7 +17,7 @@ spec.loader.exec_module(verifier)
 class JournalUIHostHandoffTests(unittest.TestCase):
     def test_exact_inverse_and_protected_native_bodies(self):
         for path, c in contract()['files'].items():
-            source = restore_snapshot(path, deferred(path,(ROOT / path).read_text()))
+            source = restore_snapshot(path, deferred(path,syncmerge(path,(ROOT / path).read_text())))
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), c['parent_sha256'])
             self.assertEqual(restore(path, old), old)
@@ -24,11 +25,11 @@ class JournalUIHostHandoffTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     restore(path, mutant)
         for path, digest in contract()['protected_sha256'].items():
-            self.assertEqual(hashlib.sha256(restore_snapshot(path, deferred(path,(ROOT / path).read_bytes()))).hexdigest(), digest, path)
+            self.assertEqual(hashlib.sha256(restore_snapshot(path, deferred(path,syncmerge(path,(ROOT / path).read_bytes())))).hexdigest(), digest, path)
 
     def test_journal_changes_only_the_duplicate_unit_selector(self):
         path = '.github/workflows/journal-open-state-ui.yml'
-        current = restore_snapshot(path, deferred(path,(ROOT / path).read_text()))
+        current = restore_snapshot(path, deferred(path,syncmerge(path,(ROOT / path).read_text())))
         old = restore(path, current)
         scrub = lambda s: '\n'.join(line for line in s.splitlines() if not line.strip().startswith('#') and '-only-testing:AteTests/JournalReflectionEditTests' not in line and '"JournalReflectionEditTests test' not in line)
         self.assertEqual(scrub(current), scrub(old))
@@ -46,7 +47,7 @@ class JournalUIHostHandoffTests(unittest.TestCase):
     def test_both_journal_unit_cases_are_required_in_full_suite(self):
         c = contract()
         path = 'scripts/full-unit-required.txt'
-        current = restore_snapshot(path, deferred(path,(ROOT / path).read_text()))
+        current = restore_snapshot(path, deferred(path,syncmerge(path,(ROOT / path).read_text())))
         old = restore(path, current)
         self.assertEqual(current, old + '\n'.join(c['required']) + '\n')
         self.assertEqual(len(current.splitlines()), len(set(current.splitlines())))
@@ -72,9 +73,9 @@ class JournalUIHostHandoffTests(unittest.TestCase):
 
     def test_old_mixed_selection_or_lost_coverage_mutants_fail_pin(self):
         path = '.github/workflows/journal-open-state-ui.yml'
-        source = restore_snapshot(path, deferred(path,(ROOT / path).read_text()))
+        source = restore_snapshot(path, deferred(path,syncmerge(path,(ROOT / path).read_text())))
         mixed = source.replace('-only-testing:AteUITests/CanonicalUpgradeUITests', '-only-testing:AteTests/JournalReflectionEditTests \\\n            -only-testing:AteUITests/CanonicalUpgradeUITests', 1)
         with self.assertRaises(AssertionError): restore(path, mixed)
-        path = 'scripts/full-unit-required.txt'; source = restore_snapshot(path, deferred(path,(ROOT / path).read_text()))
+        path = 'scripts/full-unit-required.txt'; source = restore_snapshot(path, deferred(path,syncmerge(path,(ROOT / path).read_text())))
         for identity in contract()['required']:
             with self.assertRaises(AssertionError): restore(path, source.replace(identity + '\n', '', 1))

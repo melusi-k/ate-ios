@@ -203,4 +203,18 @@ enum SyncMerge {
         let pushDeletes = tomb.keys.filter { (tomb[$0] ?? 0).rounded() > (remoteStamp[$0] ?? -1) }
         return Result(data: data, stamps: stamps, tombstones: tomb, push: push.sorted(), pushDeletes: pushDeletes.sorted())
     }
+
+    /// Strict publish decode: every merged row must become a domain value. Any
+    /// failure is counted and thrown before the caller touches local state; the
+    /// old compactMap/try? publish silently dropped such rows (#498).
+    static func decodeAll<T: Decodable>(_ type: T.Type, _ rows: [String: Data]) throws -> [String: T] {
+        var out: [String: T] = [:]
+        var skipped = 0
+        let decoder = JSONDecoder()
+        for (id, raw) in rows {
+            if let value = try? decoder.decode(T.self, from: raw) { out[id] = value } else { skipped += 1 }
+        }
+        guard skipped == 0 else { throw SyncPayloadSafety.Unmergeable(count: skipped) }
+        return out
+    }
 }

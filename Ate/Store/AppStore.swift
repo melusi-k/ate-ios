@@ -1438,18 +1438,32 @@ final class AppStore {
                     }
                     meta.userID = s.userID
                     let enc = JSONEncoder()
-                    let dec = JSONDecoder()
 
-                    let r = SyncMerge.merge(local: .init(data: recipes.reduce(into: [:]) { $0[$1.id] = try? enc.encode($1) },
+                    // Fail closed, never silently drop: an unencodable local row or an
+                    // undecodable merged row pauses the sync before the merge publish
+                    // changes library state, with the skipped count surfaced (#498).
+                    // (Account-switch cleanup above is deliberate and not rolled back.)
+                    var localRecipeData: [String: Data] = [:]
+                    var localShoppingData: [String: Data] = [:]
+                    var skipped = 0
+                    for card in recipes {
+                        if let encoded = try? enc.encode(card) { localRecipeData[card.id] = encoded } else { skipped += 1 }
+                    }
+                    for item in shopping {
+                        if let encoded = try? enc.encode(item) { localShoppingData[item.id] = encoded } else { skipped += 1 }
+                    }
+                    guard skipped == 0 else { throw SyncPayloadSafety.Unmergeable(count: skipped) }
+                    let r = SyncMerge.merge(local: .init(data: localRecipeData,
                                                          stamps: meta.recipeStamps, tombstones: meta.recipeTombs),
                                             remote: remote.filter { $0.kind == "recipe" })
-                    let sh = SyncMerge.merge(local: .init(data: shopping.reduce(into: [:]) { $0[$1.id] = try? enc.encode($1) },
+                    let sh = SyncMerge.merge(local: .init(data: localShoppingData,
                                                           stamps: meta.shopStamps, tombstones: meta.shopTombs),
                                              remote: remote.filter { $0.kind == "shopping" })
 
-                    recipes = r.data.values.compactMap { try? dec.decode(RecipeCard.self, from: $0) }.map(RecipeLogic.normalize).sorted { $0.createdAt > $1.createdAt }
+                    let mergedRecipes = try SyncMerge.decodeAll(RecipeCard.self, r.data)
+                    let newShop = try SyncMerge.decodeAll(ShoppingItem.self, sh.data)
+                    recipes = mergedRecipes.values.map(RecipeLogic.normalize).sorted { $0.createdAt > $1.createdAt }
                     let dd = RecipeLogic.dedupe(recipes); recipes = dd.cards
-                    let newShop = sh.data.compactMapValues { try? dec.decode(ShoppingItem.self, from: $0) }
                     var ordered = shopping.compactMap { newShop[$0.id] }
                     for id in newShop.keys.sorted() where !ordered.contains(where: { $0.id == id }) {
                         if let item = newShop[id] { ordered.append(item) }
@@ -1473,6 +1487,12 @@ final class AppStore {
                     records += sh.pushDeletes.map { rec("shopping", $0, nil, sh.tombstones[$0] ?? nowMs(), true) }
                     return records
                 }
+            } catch let skipped as SyncPayloadSafety.Unmergeable {
+                // Merged rows that cannot decode pause the sync with their count
+                // surfaced; the library kept its pre-sync state (#498).
+                syncState = .failed(skipped.errorDescription ?? Self.syncInterruptedMessage)
+                BetaQA.shared.syncFailed("merge publish skipped \(skipped.count) row(s)")
+                return
             } catch {
                 // The boundary refused the merge publish: the local library kept its pre-sync
                 // state and the remote rows stay on the server for the next sync.

@@ -5,9 +5,10 @@ import SwiftUI
 
 /// Diagnostics-only sampler for the inherited Cook Mode entry stall (#498
 /// follow-up): an app-side main-actor heartbeat plus cover-loading count, kept
-/// in a small bounded buffer that is mirrored to a plain file from a serial
-/// background queue. The UI test passes the file path as a launch argument and
-/// reads the file once at teardown - no accessibility query, no logger work on
+/// in a small bounded buffer that is mirrored to plain files from a serial
+/// background queue (a host path passed by the UI test, plus a fixed-name
+/// app-container file the job's existing retention step collects). The UI test
+/// reads its file once at teardown - no accessibility query, no logger work on
 /// the main actor in the heartbeat window - and prints the rows into the
 /// xcodebuild log, the artifact channel the job already retains, so the rows
 /// survive even when unified-log collection fails (run 46283797622,
@@ -18,16 +19,24 @@ enum CookStallDiagnostics {
     @MainActor private(set) static var started = false
     @MainActor static let buffer = CookStallDiagnosticsBuffer()
 
-    /// Present only when the UI test passed -qaCookStallDiagnosticsPath <path>.
-    /// UI-test launch arguments of the form -key value surface through
-    /// UserDefaults' argument domain. The path is a host path: iOS Simulator
-    /// processes share the host filesystem, and if the write ever fails the
-    /// drain simply finds no file - the test is never affected.
-    private static let sink: CookStallDiagnosticsFileSink? = {
-        guard let path = UserDefaults.standard.string(forKey: "qaCookStallDiagnosticsPath"),
-              !path.isEmpty else { return nil }
-        return CookStallDiagnosticsFileSink(path: path)
-    }()
+    /// Two destinations, each independent and each inert on failure. Primary:
+    /// the host path from -qaCookStallDiagnosticsPath <path> (UI-test launch
+    /// arguments of the form -key value surface through UserDefaults' argument
+    /// domain); iOS Simulator processes share the host filesystem, and the UI
+    /// test reads that file once at teardown. Fallback: a fixed-name file in the
+    /// app container's tmp, which the job's existing retention step pulls out
+    /// with `xcrun simctl get_app_container` into the uploaded
+    /// cook-completion-window directory. If the host-path write is ever refused,
+    /// only that destination goes inert and the fallback still yields rows.
+    private static let sink = CookStallDiagnosticsFileSink(paths: {
+        var paths: [String] = []
+        if let hostPath = UserDefaults.standard.string(forKey: "qaCookStallDiagnosticsPath"),
+           !hostPath.isEmpty {
+            paths.append(hostPath)
+        }
+        paths.append(NSTemporaryDirectory().appendingPathComponent("cook-stall-diag.txt"))
+        return paths
+    }())
 
     /// Same sample offsets as AccountJourneyAnimationDiagnostics, so the
     /// retained rows line up with the unified-log sampler when both collect.
@@ -73,29 +82,39 @@ enum CookStallDiagnostics {
     /// background queue, and nothing here logs.
     @MainActor static func emit(_ row: String) {
         buffer.append(row)
-        sink?.append(row)
+        sink.append(row)
     }
 }
 
-/// Serial background appender for the diagnostics file. The main actor only
-/// enqueues row strings; the file is created lazily and appended here, so a
-/// slow disk can never stall the heartbeat being observed. The buffer is
-/// bounded (a fixed 15 rows per sampler run), so the queue is bounded too.
+/// Serial background appender for the diagnostics files. The main actor only
+/// enqueues row strings; files are created lazily and appended here, so a slow
+/// disk can never stall the heartbeat being observed. Every destination is
+/// independently inert on failure: the throwing write(contentsOf:) sits inside
+/// a catch that disables that destination for the rest of the run - no crash,
+/// no log, no retry. The buffer is bounded (a fixed 15 rows per sampler run),
+/// so the queue is bounded too.
 final class CookStallDiagnosticsFileSink: @unchecked Sendable {
     private let queue = DispatchQueue(label: "ate.qa.cook-stall-diagnostics.file-sink")
-    private let path: String
-    private var handle: FileHandle?
+    private let paths: [String]
+    private var handles: [String: FileHandle] = [:]
+    private var disabledPaths: Set<String> = []
 
-    init(path: String) { self.path = path }
+    init(paths: [String]) { self.paths = paths }
 
     func append(_ row: String) {
         queue.async {
-            if self.handle == nil {
-                FileManager.default.createFile(atPath: self.path, contents: nil)
-                self.handle = FileHandle(forWritingAtPath: self.path)
-            }
             guard let data = (row + "\n").data(using: .utf8) else { return }
-            self.handle?.write(data)
+            for path in self.paths where !self.disabledPaths.contains(path) {
+                do {
+                    if self.handles[path] == nil {
+                        FileManager.default.createFile(atPath: path, contents: nil)
+                        self.handles[path] = try FileHandle(forWritingTo: URL(fileURLWithPath: path))
+                    }
+                    try self.handles[path]?.write(contentsOf: data)
+                } catch {
+                    self.disabledPaths.insert(path)
+                }
+            }
         }
     }
 }

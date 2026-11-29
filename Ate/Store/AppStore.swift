@@ -1440,8 +1440,9 @@ final class AppStore {
                     let enc = JSONEncoder()
 
                     // Fail closed, never silently drop: an unencodable local row or an
-                    // undecodable merged row pauses the sync before any library state
-                    // changes, with the skipped count surfaced (#498).
+                    // undecodable merged row pauses the sync before the merge publish
+                    // changes library state, with the skipped count surfaced (#498).
+                    // (Account-switch cleanup above is deliberate and not rolled back.)
                     var localRecipeData: [String: Data] = [:]
                     var localShoppingData: [String: Data] = [:]
                     var skipped = 0

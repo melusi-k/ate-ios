@@ -4,6 +4,7 @@ import hashlib, importlib.util, json, subprocess, sys, tempfile, unittest
 from named_ui_red_rewrite_delta import restore
 from today_tab_ui_delta import restore as restore_today_tab_ui
 from cook_recorded_recipe_query_delta import restore as restore_recorded_recipe
+from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -15,7 +16,7 @@ class NamedRedRewriteTests(unittest.TestCase):
             'AteUITests/CoverageUITests.swift': ['test32_MoreCollectionsToolsAbout', 'testBottomBarsDoNotOverlapRecipeDetail'],
             'AteUITests/LibraryProteinGroupingUITests.swift': ['testPorkLedRibsAppearUnderPorkAtNormalText']}
         for path, c in contracts.items():
-            source = restore_today_tab_ui(path, restore_recorded_recipe(path, (ROOT/path).read_text()))
+            source = restore_today_tab_ui(path, restore_recorded_recipe(path, restore_cook_stall_diag(path, (ROOT/path).read_text())))
             self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), c['current_sha'])
             self.assertEqual(hashlib.sha256(restore(path, source).encode()).hexdigest(), c['parent_sha'])
             self.assertEqual(sorted(f['old'].split('func ',1)[1].split('(',1)[0] for f in c['fragments']), sorted(expected[path]))

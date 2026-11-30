@@ -64,14 +64,25 @@ class PrewarmOffMainTests(unittest.TestCase):
         self.assertNotIn('Task.sleep',native)
         required=(ROOT/REQUIRED).read_text()
         parent=restore(REQUIRED,required)
-        self.assertEqual(required,parent+NEW_REQUIRED.split('\n',1)[1]+'\n')
+        self.assertEqual(required,parent+'\n'.join(TESTS)+'\n')
         for name in TESTS:
             self.assertIn(name,required)
         routing=(ROOT/'scripts/tests/test_unit_lane_routing.py').read_text()
         for name in TESTS:
             self.assertIn("'"+name+"'",routing)
-        self.assertIn('+ snapshot_walk + prewarm_off_main))',routing)
-        # Native candidate count evidence: HEAD carried 1354 `func test` in AteTests; this slice
-        # adds exactly the 3 above: 1354+3=1357.
+        self.assertIn('+ snapshot_walk + cook_stall_diag + prewarm_off_main))',routing)
+        # Native candidate count evidence: canonical pin keeps 1354 `func test` in AteTests;
+        # the merged head adds the 2 cook-stall diagnostics cases plus the 3 above: 1354+2+3=1359.
         total=sum((ROOT/'AteTests'/f).read_text().count('func test') for f in __import__('os').listdir(ROOT/'AteTests') if f.endswith('.swift'))
-        self.assertEqual(total,1357,'1354 HEAD candidates + 3 prewarm scheduling cases')
+        self.assertEqual(total,1359,'1354 canonical candidates + 2 cook-stall + 3 prewarm scheduling cases')
+        # Era composition (merged with the cook-stall era): both imports, and the newer
+        # prewarm restore nested innermost wherever both restores appear (newest strips first).
+        for gf in ['scripts/tests/test_canonical_goals_property_wait.py',
+                   'scripts/tests/test_journal_delete_snapshot.py',
+                   'scripts/tests/test_journal_ui_host_handoff.py']:
+            text=(ROOT/gf).read_text()
+            self.assertIn('from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag',text,gf)
+            self.assertIn('from prewarm_off_main_delta import restore as restore_prewarm_off_main',text,gf)
+            if 'restore_cook_stall_diag(path, (ROOT / path).' in text or 'restore_cook_stall_diag(path, restore' in text:
+                self.assertIn('restore_cook_stall_diag(path, restore_prewarm_off_main(path,',text,gf)
+                self.assertNotIn('restore_prewarm_off_main(path, restore_cook_stall_diag(path,',text,gf)

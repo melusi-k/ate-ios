@@ -57,13 +57,15 @@ NEW_BACKEND='''    #if canImport(FoundationModels)
         #endif
     }
 '''
-OLD_REQUIRED='JournalDeleteSnapshotWalkTests/testMismatchedLabelsDisabledAliasesAndFramesStayVisible'
+OLD_REQUIRED='''JournalDeleteSnapshotWalkTests/testMismatchedLabelsDisabledAliasesAndFramesStayVisible
+CookStallDiagnosticsTests/testRowCarriesTheStallMarkers
+CookStallDiagnosticsTests/testBufferIsBoundedAndJoinedInOrder'''
 NEW_REQUIRED=OLD_REQUIRED+'''
 OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain
 OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad
 OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad'''
 BACKEND_PARENT_SHA='a81f1265e460122fc634baa776fa89e24a4b098a426d626474ea2ff1d2cbe22f'
-REQUIRED_PARENT_SHA='018b97c35592b2f49d76829af09689f9ad44e0ae0a7fc94c3eb14f72a2ad66be'
+REQUIRED_PARENT_SHA='ca11a1db4db06c2c3d18af91fd5ea27d52dffb7a1590e2050c63b296bad1f195'
 def restore(path,raw):
     key=path.split(':',1)[-1]
     if key=='Ate/Services/OnDeviceBackend.swift':old,new,parent_sha=OLD_BACKEND,NEW_BACKEND,BACKEND_PARENT_SHA
@@ -81,19 +83,29 @@ def restore(path,raw):
     return text.encode() if binary else text
 
 GUARD_FILES={
- 'scripts/tests/test_journal_delete_snapshot.py':('0bddbaa412f483994993718f0ab2cf606de4b84a66b17e78eef07f0529980196',[
-  ('hashlib.sha256(restore_goals(path, (ROOT / path).read_bytes()))','hashlib.sha256(restore_goals(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes())))',1),
-  ("path = 'scripts/full-unit-required.txt'; source = (ROOT / path).read_text();","path = 'scripts/full-unit-required.txt'; source = restore_prewarm_off_main(path, (ROOT / path).read_text());",1),
-  ('source = (ROOT / path).read_text()','source = restore_prewarm_off_main(path, (ROOT / path).read_text())',2),
-  ('current = (ROOT / path).read_text();','current = restore_prewarm_off_main(path, (ROOT / path).read_text());',1),
-  ('from canonical_goals_property_wait_delta import restore as restore_goals\n','from canonical_goals_property_wait_delta import restore as restore_goals\nfrom prewarm_off_main_delta import restore as restore_prewarm_off_main\n',1),
+ 'scripts/tests/test_journal_delete_snapshot.py':('c88ffb28e6ffae0003483fe5f8ae05c7d06fcd348274a13068f188de9f5b1382',[
+  ('hashlib.sha256(restore_goals(path, restore_cook_stall_diag(path, (ROOT / path).read_bytes())))',
+   'hashlib.sha256(restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes()))))',1),
+  ("path = 'scripts/full-unit-required.txt'; source = restore_cook_stall_diag(path, (ROOT / path).read_text());",
+   "path = 'scripts/full-unit-required.txt'; source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text()));",1),
+  ('            source = restore_cook_stall_diag(path, (ROOT / path).read_text())',
+   '            source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text()))',1),
+  ('        current = (ROOT / path).read_text();',
+   '        current = restore_prewarm_off_main(path, (ROOT / path).read_text());',1),
+  ("        path = 'project.yml'; source = (ROOT / path).read_text();",
+   "        path = 'project.yml'; source = restore_prewarm_off_main(path, (ROOT / path).read_text());",1),
+  ('from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag\nfrom canonical_goals_property_wait_delta import restore as restore_goals\n',
+   'from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag\nfrom canonical_goals_property_wait_delta import restore as restore_goals\nfrom prewarm_off_main_delta import restore as restore_prewarm_off_main\n',1),
  ]),
- 'scripts/tests/test_journal_ui_host_handoff.py':('59b3ddd9c4467a905f7c8fcc07bd6324046a443eebac94d4f970ed3fff1f8ee7',[
-  ('restore_snapshot(path, (ROOT / path).read_text())','restore_snapshot(path, restore_prewarm_off_main(path, (ROOT / path).read_text()))',5),
-  ('from journal_delete_snapshot_delta import restore as restore_snapshot\n','from journal_delete_snapshot_delta import restore as restore_snapshot\nfrom prewarm_off_main_delta import restore as restore_prewarm_off_main\n',1),
+ 'scripts/tests/test_journal_ui_host_handoff.py':('4599bec37bf1b0e3d6310c72479bcbaeee247438a68ca3dbeb32b5fd5e200dc1',[
+  ('restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_text()))',
+   'restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))',5),
+  ('from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag\n',
+   'from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag\nfrom prewarm_off_main_delta import restore as restore_prewarm_off_main\n',1),
  ]),
- 'scripts/tests/test_unit_lane_routing.py':('a5413cf1167700012b493933cb83bd4cc57cb8c1366ee7264fc77cf604af37e8',[
-  ('        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk))\n',"        prewarm_off_main = ['OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain', 'OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad', 'OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad']\n        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk + prewarm_off_main))\n",1),
+ 'scripts/tests/test_unit_lane_routing.py':('bd05b05f8e8844701057b13880db4362acf00ac4520800bc2823c53a0a87508e',[
+  ("        cook_stall_diag = ['CookStallDiagnosticsTests/testRowCarriesTheStallMarkers', 'CookStallDiagnosticsTests/testBufferIsBoundedAndJoinedInOrder']\n        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk + cook_stall_diag))\n",
+   "        cook_stall_diag = ['CookStallDiagnosticsTests/testRowCarriesTheStallMarkers', 'CookStallDiagnosticsTests/testBufferIsBoundedAndJoinedInOrder']\n        prewarm_off_main = ['OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain', 'OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad', 'OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad']\n        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk + cook_stall_diag + prewarm_off_main))\n",1),
  ]),
 }
 def _restore_guard(path,raw):

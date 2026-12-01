@@ -1,3 +1,4 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 from verified_paste_import_delta import restore as pre_simplification
 """Link/pasted-recipe extraction must stay bound to the source's own facts."""
 from pathlib import Path
@@ -147,7 +148,7 @@ class SourceFidelityContractTests(unittest.TestCase):
                       'itemTails.allSatisfy(isPrepOnly)']:
             self.assertIn(token, s)
         # htmlToText preserves list/br/block boundaries as newlines so real pages certify.
-        b = restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())
+        b = restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
         for token in ['"<br[^>]*>"', '"<li[^>]*>"', 'joined(separator: "\\n")']:
             self.assertIn(token, b)
         # Title stays the source's dish: named dish must survive; no invented title foods.
@@ -169,7 +170,7 @@ class SourceFidelityContractTests(unittest.TestCase):
         self.assertIn('return Contract(text: text, ingredients: ingredients, method: method, dishes: dishes)', s)
 
     def test_backend_binds_link_and_pasted_sources_and_fails_closed(self):
-        s = pre_simplification('Ate/Services/OnDeviceBackend.swift',restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
+        s = pre_simplification('Ate/Services/OnDeviceBackend.swift',restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())))
         for token in ['var structuredSource: SourceRecipeFidelity.Contract?',
                       'var unverifiableSource = false',
                       # One shared pre-model recognition step covers all three extraction inputs.

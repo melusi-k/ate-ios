@@ -8,6 +8,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'scripts'))
 from cookplan_cancel_phase_delta import restore
+from cookplan_cancel_dismiss_delta import restore as restore_cancel_dismiss
 import ui_query_samples as M
 from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 
@@ -15,7 +16,7 @@ class CookPlanCancelPhaseTests(unittest.TestCase):
     def test_exact_inverse_and_mutants_fail_closed(self):
         contracts = json.loads((ROOT/'scripts/tests/cookplan_cancel_phase_inverse.json').read_text())
         for path, c in contracts.items():
-            source = restore_cook_stall_diag(path, (ROOT/path).read_text())
+            source = restore_cook_stall_diag(path, restore_cancel_dismiss(path, (ROOT/path).read_text()))
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), c['parent_sha256'])
             self.assertEqual(restore(path, old), old)
@@ -28,7 +29,7 @@ class CookPlanCancelPhaseTests(unittest.TestCase):
                     self.assertEqual(source.count(token), old.count(token), (path, token))
 
     def test_flag_gate_fixed_content_and_no_new_scheduling(self):
-        service = (ROOT/'Ate/Services/CookPlanNotifications.swift').read_text()
+        service = restore_cancel_dismiss('Ate/Services/CookPlanNotifications.swift', (ROOT/'Ate/Services/CookPlanNotifications.swift').read_text())
         helper = service.split('enum CookPlanCancelDiagnostic {', 1)[1]
         for token in ['#if DEBUG', 'AppConfig.isUITesting', '-qaCookPlanCancelDiagnostic', 'DispatchTime.now().uptimeNanoseconds', 'Thread.isMainThread']:
             self.assertIn(token, helper)
@@ -47,13 +48,13 @@ class CookPlanCancelPhaseTests(unittest.TestCase):
         self.assertIn('XCTAssertFalse(app.buttons["cookPlan.cancelPlan"].exists)', test)
 
     def test_cancel_boundaries_bracket_existing_work_and_disappearance(self):
-        sheet = (ROOT/'Ate/Views/CookPlanSheet.swift').read_text()
+        sheet = restore_cancel_dismiss('Ate/Views/CookPlanSheet.swift', (ROOT/'Ate/Views/CookPlanSheet.swift').read_text())
         s = sheet.split('private func cancel() {', 1)[1]
         tokens = ['handler-enter', 'busy = true', 'busy-set', 'Task { @MainActor in', 'task-enter', 'local-cancel-before', 'try store.cookPlanStore.cancel', 'local-cancel-after', 'notification-cancel-before', 'try await store.cookPlanNotifications.cancel', 'notification-cancel-after', 'busy = false', 'dismiss-before', 'dismiss()', 'dismiss-return', 'cancel-catch']
         indexes = [s.index(x) for x in tokens]
         self.assertEqual(indexes, sorted(indexes))
         self.assertIn('.onDisappear { CookPlanCancelDiagnostic.mark("sheet-disappear") }', sheet)
-        service = (ROOT/'Ate/Services/CookPlanNotifications.swift').read_text()
+        service = restore_cancel_dismiss('Ate/Services/CookPlanNotifications.swift', (ROOT/'Ate/Services/CookPlanNotifications.swift').read_text())
         for tokens in [
             ['queue-register', 'queue-task-enter', 'queue-predecessor-before', '_ = try? await previous?.value', 'queue-predecessor-after', 'queue-work-before', 'try await work(token)', 'queue-work-after'],
             ['off-save-local-before', 'try store.save(plan)', 'off-save-local-after', 'let removal = enqueue', 'off-save-cleanup-registered', 'off-save-cleanup-await', 'try await removal.value', 'off-save-cleanup-return', 'off-save-cleanup-catch'],
@@ -79,7 +80,7 @@ class CookPlanCancelPhaseTests(unittest.TestCase):
 
     def test_workflow_keeps_native_selection_pipeline_and_status(self):
         path = '.github/workflows/compile-check.yml'
-        source = restore_cook_stall_diag(path, (ROOT/path).read_text())
+        source = restore_cook_stall_diag(path, restore_cancel_dismiss(path, (ROOT/path).read_text()))
         old = restore(path, source)
         for token in ['-only-testing:', '-skip-testing:', '-default-test-execution-time-allowance', '-maximum-test-execution-time-allowance', '|| status=$?', 'exit "$status"', 'stop_lifecycle', 'scripts/stream-ui-test-progress.py']:
             self.assertEqual(source.count(token), old.count(token), token)

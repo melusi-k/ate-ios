@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / 'scripts'))
 import ui_query_samples as M
 from live_query_capture_delta import restore
 from cook_recorded_recipe_query_delta import restore as restore_recorded_recipe
+from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 
 class LiveQueryCaptureTests(unittest.TestCase):
     def test_fresh_open_once_per_boundary(self):
@@ -102,7 +103,7 @@ class LiveQueryCaptureTests(unittest.TestCase):
     def test_pinned_inverse_missing_duplicate_and_unrelated_fail_closed(self):
         contracts = json.loads((ROOT/'scripts/tests/live_query_capture_inverse.json').read_text())
         for path, c in contracts.items():
-            source = restore_recorded_recipe(path, (ROOT/path).read_text())
+            source = restore_recorded_recipe(path, restore_cook_stall_diag(path, (ROOT/path).read_text()))
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), c['parent_sha256'])
             self.assertEqual(restore(path, old), old)

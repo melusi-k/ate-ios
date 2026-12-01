@@ -74,7 +74,8 @@ class PrewarmOffMainTests(unittest.TestCase):
         # Native candidate count evidence: canonical pin keeps 1354 `func test` in AteTests;
         # the merged head adds the 2 cook-stall diagnostics cases plus the 3 above: 1354+2+3=1359.
         total=sum((ROOT/'AteTests'/f).read_text().count('func test') for f in __import__('os').listdir(ROOT/'AteTests') if f.endswith('.swift'))
-        self.assertEqual(total,1359,'1354 canonical candidates + 2 cook-stall + 3 prewarm scheduling cases')
+        # CookPlan cancel-dismiss slice adds 4 CookPlanCancelDismissTests cases: 1359+4=1363.
+        self.assertEqual(total,1359+4,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss cases')
         # Era composition (merged with the cook-stall era): both imports, and the newer
         # prewarm restore nested innermost wherever both restores appear (newest strips first).
         for gf in ['scripts/tests/test_canonical_goals_property_wait.py',

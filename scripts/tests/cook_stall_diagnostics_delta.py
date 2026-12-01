@@ -172,15 +172,15 @@ MULTI={
 REMOVALS={
  'scripts/full-unit-required.txt':['''CookStallDiagnosticsTests/testRowCarriesTheStallMarkers
 CookStallDiagnosticsTests/testBufferIsBoundedAndJoinedInOrder
-'''],
+''','OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain\nOnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad\nOnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad\n'],
  'scripts/tests/test_unit_lane_routing.py':['''        cook_stall_diag = ['CookStallDiagnosticsTests/testRowCarriesTheStallMarkers', 'CookStallDiagnosticsTests/testBufferIsBoundedAndJoinedInOrder']
-''',''' + cook_stall_diag'''],
- 'scripts/tests/test_canonical_goals_property_wait.py':[IMPORT_LINE],
- 'scripts/tests/test_journal_delete_snapshot.py':[IMPORT_LINE],
+''',''' + cook_stall_diag''',"        prewarm_off_main = ['OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain', 'OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad', 'OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad']\n",''' + prewarm_off_main'''],
+ 'scripts/tests/test_canonical_goals_property_wait.py':[IMPORT_LINE,'from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
+ 'scripts/tests/test_journal_delete_snapshot.py':[IMPORT_LINE,'from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
  'scripts/tests/test_merge_535_inverse_mutations.py':[IMPORT_LINE],
  'scripts/tests/test_merge_536_inverse_mutations.py':[IMPORT_LINE],
  'scripts/tests/test_add_title_query_diagnostic.py':[IMPORT_LINE],
- 'scripts/tests/test_journal_ui_host_handoff.py':[IMPORT_LINE],
+ 'scripts/tests/test_journal_ui_host_handoff.py':[IMPORT_LINE,'from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
  'scripts/tests/test_startup_liveness_diagnostic.py':[IMPORT_LINE],
  'scripts/tests/test_all_ui_prompt_source.py':[IMPORT_LINE],
  'scripts/tests/test_today_tab_ui.py':[IMPORT_LINE],
@@ -212,7 +212,7 @@ PINS={
   "parent_sha256": "eed9b0924d3a317b044b02a6ead4229c74d62270d691b16427360d3f7caa315d"
  },
  "scripts/full-unit-required.txt": {
-  "current_sha256": "ca11a1db4db06c2c3d18af91fd5ea27d52dffb7a1590e2050c63b296bad1f195",
+  "current_sha256": "9f837c54312014935b01bc9210e83ac8028850a05a26cc6d2b4de9ff21508db2",
   "parent_sha256": "018b97c35592b2f49d76829af09689f9ad44e0ae0a7fc94c3eb14f72a2ad66be"
  },
  "scripts/tests/test_account_journey_diagnostic_535.py": {
@@ -228,7 +228,7 @@ PINS={
   "parent_sha256": "786cb1c3269c4cd315855207a4b6fc75aec4f08e6892adf4d5e81cd24f5f6c87"
  },
  "scripts/tests/test_canonical_goals_property_wait.py": {
-  "current_sha256": "f76ef626e60990b23dfba5e78495328e88b6ad37b1f6a08d8945ddb6065a6f2b",
+  "current_sha256": "fb5f3b2fc27e1ca9495adef3fd78378aa72fd733ab9fcb75f4a3877238a76daf",
   "parent_sha256": "f6382f646a97ef0e154484b268856e9f8ee40a033a2477159222c33e1c4ff9e6"
  },
  "scripts/tests/test_cook_entry_sample.py": {
@@ -252,11 +252,11 @@ PINS={
   "parent_sha256": "1fb80d4ad2b7cd7946a4e30bd0ee94271a6a3d095909a92f133d3a3f7e073d89"
  },
  "scripts/tests/test_journal_delete_snapshot.py": {
-  "current_sha256": "c88ffb28e6ffae0003483fe5f8ae05c7d06fcd348274a13068f188de9f5b1382",
+  "current_sha256": "56775c030ccfbb17ad6dfafc3af964d9fe03c1496a9ef651df4867e4f87c5cd5",
   "parent_sha256": "0bddbaa412f483994993718f0ab2cf606de4b84a66b17e78eef07f0529980196"
  },
  "scripts/tests/test_journal_ui_host_handoff.py": {
-  "current_sha256": "4599bec37bf1b0e3d6310c72479bcbaeee247438a68ca3dbeb32b5fd5e200dc1",
+  "current_sha256": "2b67863843a0791abcda108f7ae27f431a4b69ab3fda2491fd1386c1da3e7500",
   "parent_sha256": "59b3ddd9c4467a905f7c8fcc07bd6324046a443eebac94d4f970ed3fff1f8ee7"
  },
  "scripts/tests/test_live_query_capture.py": {
@@ -296,13 +296,53 @@ PINS={
   "parent_sha256": "9422192c3968dea9eba0158e223b865d028bd92f5b6018f30d38dc2c7a43ed70"
  },
  "scripts/tests/test_unit_lane_routing.py": {
-  "current_sha256": "bd05b05f8e8844701057b13880db4362acf00ac4520800bc2823c53a0a87508e",
+  "current_sha256": "209c6a09885542aada30a76eea18689c0ec461d03fb9112cd8b9c53a0679bae2",
   "parent_sha256": "a5413cf1167700012b493933cb83bd4cc57cb8c1366ee7264fc77cf604af37e8"
  }
 }
+# Newer-era unwrap (#672 prewarm_off_main): the merged tree nests the newer era's
+# restore innermost (newest era strips first). State-tolerant like REMOVALS:
+# older-era parent states contain none of it. Applied before this era's own
+# fragments so they always see this era's two states.
+PREWARM_UNWRAP={
+ 'scripts/tests/test_canonical_goals_property_wait.py':[
+  ('source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes()))',
+   'source = restore_cook_stall_diag(path, (ROOT / path).read_bytes())',1),
+  ('hashlib.sha256(restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes())))',
+   'hashlib.sha256(restore_cook_stall_diag(path, (ROOT / path).read_bytes()))',1)],
+ 'scripts/tests/test_journal_delete_snapshot.py':[
+  ('hashlib.sha256(restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes()))))',
+   'hashlib.sha256(restore_goals(path, restore_cook_stall_diag(path, (ROOT / path).read_bytes())))',1),
+  ("path = 'scripts/full-unit-required.txt'; source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text()));",
+   "path = 'scripts/full-unit-required.txt'; source = restore_cook_stall_diag(path, (ROOT / path).read_text());",1),
+  ('            source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text()))',
+   '            source = restore_cook_stall_diag(path, (ROOT / path).read_text())',1),
+  ('        current = restore_prewarm_off_main(path, (ROOT / path).read_text());',
+   '        current = (ROOT / path).read_text();',1),
+  ("        path = 'project.yml'; source = restore_prewarm_off_main(path, (ROOT / path).read_text());",
+   "        path = 'project.yml'; source = (ROOT / path).read_text();",1)],
+ 'scripts/tests/test_journal_ui_host_handoff.py':[
+  ('            source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))',
+   '            source = restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_text()))',1),
+  ("        path = '.github/workflows/journal-open-state-ui.yml'\n        current = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))",
+   "        path = '.github/workflows/journal-open-state-ui.yml'\n        current = restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_text()))",1),
+  ("        path = 'scripts/full-unit-required.txt'\n        current = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))",
+   "        path = 'scripts/full-unit-required.txt'\n        current = restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_text()))",1),
+  ('\n        source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))',
+   '\n        source = restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_text()))',1),
+  ("        path = 'scripts/full-unit-required.txt'; source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))",
+   "        path = 'scripts/full-unit-required.txt'; source = restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_text()))",1)]}
+def unwrap_prewarm(path,text):
+    for nested,unwrapped,n in PREWARM_UNWRAP.get(path.split(':',1)[-1],[]):
+        if nested not in text:
+            continue
+        assert text.count(nested)==n,(path,nested[:60])
+        text=text.replace(nested,unwrapped)
+    return text
 def restore(path,raw):
     key=path.split(':',1)[-1]
     binary=isinstance(raw,bytes);text=raw.decode() if binary else raw
+    text=unwrap_prewarm(key,text)
     for old,new in FRAGMENTS.get(key,[]):
         if new not in text:
             assert text.count(old)==1

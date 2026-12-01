@@ -4,6 +4,7 @@ from pathlib import Path
 import unittest,json,hashlib,re
 from add_prompt_source_delta import restore
 from verified_paste_import_delta import restore as paste_parent
+from prewarm_off_main_delta import restore as restore_prewarm_off_main
 ROOT=Path(__file__).resolve().parents[2]
 class AddPromptSourceTests(unittest.TestCase):
     def test_exact_inverse_rejects_missing_duplicate_and_unrelated_mutants(self):
@@ -34,7 +35,7 @@ class AddPromptSourceTests(unittest.TestCase):
         self.assertIn('XCTAssertTrue(backend.requests.isEmpty',source)
         self.assertIn('SourceRecipeFidelity.extraction(source)',source)
         self.assertIn('OnDeviceBackend(fallback:',source)
-        backend=pre_streaming('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())
+        backend=pre_streaming('Ate/Services/OnDeviceBackend.swift',restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
         self.assertIn('func suggestRecipe(_ generation: RecipeDiscoveryGeneration)',backend)
         self.assertEqual(backend.count('createSuggestion(generation.prompt)'),1)
         self.assertNotIn('partialSink',backend)

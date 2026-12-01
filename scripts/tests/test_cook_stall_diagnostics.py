@@ -1,7 +1,7 @@
 import hashlib
 import unittest
 from pathlib import Path
-from cook_stall_diagnostics_delta import FRAGMENTS, MULTI, REMOVALS, PINS, restore
+from cook_stall_diagnostics_delta import FRAGMENTS, MULTI, REMOVALS, PINS, PREWARM_UNWRAP, restore, unwrap_prewarm
 from canonical_goals_property_wait_delta import contract as canonical_contract
 ROOT = Path(__file__).resolve().parents[2]
 DIAG = 'Ate/App/CookStallDiagnostics.swift'
@@ -45,13 +45,19 @@ class CookStallDiagnosticsGuard(unittest.TestCase):
         self.assertNotIn('accessibilityValue', diag)
 
     def test_fragments_present_exactly_and_reversible(self):
+        # The merged tree nests the newer prewarm era innermost; this era's
+        # fragments are checked against the tree with that era unwrapped.
+        for path, triples in PREWARM_UNWRAP.items():
+            raw = (ROOT / path).read_text()
+            for nested, unwrapped, n in triples:
+                self.assertEqual(raw.count(nested), n, (path, nested[:60]))
         for path, pairs in FRAGMENTS.items():
-            text = (ROOT / path).read_text()
+            text = unwrap_prewarm(path, (ROOT / path).read_text())
             for old, new in pairs:
                 self.assertEqual(text.count(new), 1, (path, new[:60]))
                 self.assertNotIn(old, text.replace(new, '', 1), (path, old[:60]))
         for path, triples in MULTI.items():
-            text = (ROOT / path).read_text()
+            text = unwrap_prewarm(path, (ROOT / path).read_text())
             for old, new, n in triples:
                 self.assertEqual(text.count(new), n, (path, new[:60]))
         for path, added_list in REMOVALS.items():

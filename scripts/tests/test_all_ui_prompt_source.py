@@ -1,8 +1,10 @@
 from group28_swipe_target_delta import restore as pre_swipe_target
+from cook_recorded_recipe_query_delta import restore as restore_recorded_recipe
 """Fixture audit and preservation checks, not native/UI qualification."""
 from pathlib import Path
 import hashlib,json,re,unittest,yaml
 from all_ui_prompt_source_delta import restore
+from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 ROOT=Path(__file__).resolve().parents[2]
 class AllUIPromptSourceTests(unittest.TestCase):
     def contracts(self):
@@ -10,7 +12,7 @@ class AllUIPromptSourceTests(unittest.TestCase):
 
     def test_exact_parent_reconstruction_and_all_inverse_mutants(self):
         for path,contract in self.contracts().items():
-            source=pre_swipe_target(path,(ROOT/path).read_text())
+            source=pre_swipe_target(path,restore_recorded_recipe(path,restore_cook_stall_diag(path,(ROOT/path).read_text())))
             self.assertEqual(hashlib.sha256(restore(path,source).encode()).hexdigest(),contract['parent_sha'])
             self.assertEqual(restore('source:'+path,source),restore('main:'+path,source))
             self.assertEqual(restore(path,source.encode()),restore(path,source).encode())
@@ -21,7 +23,7 @@ class AllUIPromptSourceTests(unittest.TestCase):
     def test_every_original_assertion_wait_launch_and_generate_remains(self):
         for path in self.contracts():
             if not path.endswith('.swift'):continue
-            source=pre_swipe_target(path,(ROOT/path).read_text());parent=restore(path,source)
+            source=pre_swipe_target(path,restore_recorded_recipe(path,restore_cook_stall_diag(path,(ROOT/path).read_text())));parent=restore(path,source)
             # #642 rename slice: files outside the today-tab chain still carry the renamed text at
             # this stage (chain-covered files are restored to the pre-rename original by
             # pre_swipe_target); inverse-map the rename there so the audit compares like for like.
@@ -46,7 +48,7 @@ class AllUIPromptSourceTests(unittest.TestCase):
             self.assertEqual(s.count('typeText(PromptRecipeFixture.'),count,filename)
         # Prompt sites with no generation remain unchanged: mode/deeplink selection,
         # failed social caption prefill, and first-recipe entry-point selection.
-        s=(ROOT/'AteUITests/AteUITests.swift').read_text()
+        s=restore_cook_stall_diag('AteUITests/AteUITests.swift',(ROOT/'AteUITests/AteUITests.swift').read_text())
         self.assertIn('wait(text("Private mode is on"), 5)',s)
         self.assertIn('XCTAssertEqual(editor.value as? String, "zzz"',s)
         search=s.split('func testSearchDescribeSaveStaysOnSearchStack()',1)[1].split('\n    func ',1)[0]

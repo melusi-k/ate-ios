@@ -1,3 +1,4 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 """Source guards only, never native Swift qualification."""
 from pathlib import Path
 import hashlib,json,re,unittest
@@ -8,7 +9,7 @@ ROOT=Path(__file__).resolve().parents[2]
 class GenerationNativeRedTests(unittest.TestCase):
  def test_exact_inverse_rejects_missing_duplicate_and_unrelated_edits(self):
   for path,c in json.loads((ROOT/'scripts/tests/generation_native_reds_inverse.json').read_text()).items():
-   s=pre_multiline(path,restore_prewarm_off_main(path,(ROOT/path).read_text()));self.assertEqual(hashlib.sha256(restore(path,s).encode()).hexdigest(),c['parent_sha'])
+   s=pre_multiline(path,restore_prewarm_off_main(path,deferred(path,(ROOT/path).read_text())));self.assertEqual(hashlib.sha256(restore(path,s).encode()).hexdigest(),c['parent_sha'])
    for f in c['fragments']:
     for changed in [s.replace(f['new'],'',1),s+f['new'],s+'// unrelated\n']:
      with self.assertRaises(AssertionError):restore(path,changed)
@@ -26,7 +27,7 @@ class GenerationNativeRedTests(unittest.TestCase):
   for x in ['SourceRecipeFidelity.inlineCaption(text)', 'ingredients: contract.ingredients','instruction: contract.method, timeSeconds: nil','servings: exactServings ?? 0','source: .imported','sourceDraft = .init(text: text','unknownServings: exactServings == nil','contract.issues(card).isEmpty']:
    self.assertIn(x,s)
   for x in ['pastedSource =','timeMinutes:', 'split(separator:', 'modelAvailable','selectSourceLines']:self.assertNotIn(x,s)
-  route=restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()).split('private func importSource(',1)[1].split('@MainActor',1)[0]
+  route=restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())).split('private func importSource(',1)[1].split('@MainActor',1)[0]
   self.assertLess(route.index('SourceDraftImport.inlineCaptionCard(text)'),route.index('if modelAvailable()'))
   self.assertEqual(route.count('selectSourceLines(text, onPreview)'),1)
  def test_original_caption_assertion_strengthened_and_native_cases_required(self):

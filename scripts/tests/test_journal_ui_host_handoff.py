@@ -9,7 +9,6 @@ from journal_ui_host_handoff_delta import contract, restore
 from journal_delete_snapshot_delta import restore as restore_snapshot
 from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 from prewarm_off_main_delta import restore as restore_prewarm_off_main
-from journal_entry_typed_query_delta import restore as restore_typed_entry
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location('journal_required_native', ROOT / 'scripts/verify-full-unit-required.py')
 verifier = importlib.util.module_from_spec(spec)
@@ -18,7 +17,7 @@ spec.loader.exec_module(verifier)
 class JournalUIHostHandoffTests(unittest.TestCase):
     def test_exact_inverse_and_protected_native_bodies(self):
         for path, c in contract()['files'].items():
-            source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text()))))
+            source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), c['parent_sha256'])
             self.assertEqual(restore(path, old), old)
@@ -26,7 +25,7 @@ class JournalUIHostHandoffTests(unittest.TestCase):
                 with self.assertRaises(AssertionError):
                     restore(path, mutant)
         for path, digest in contract()['protected_sha256'].items():
-            self.assertEqual(hashlib.sha256(restore_snapshot(path, restore_cook_stall_diag(path, restore_typed_entry(path, (ROOT / path).read_bytes())))).hexdigest(), digest, path)
+            self.assertEqual(hashlib.sha256(restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_bytes()))).hexdigest(), digest, path)
 
     def test_journal_changes_only_the_duplicate_unit_selector(self):
         path = '.github/workflows/journal-open-state-ui.yml'

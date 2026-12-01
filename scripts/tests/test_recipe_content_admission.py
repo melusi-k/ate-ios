@@ -1,3 +1,4 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 from generation_native_reds_delta import restore as pre_generation
 """Current shared food-content wiring and exact historical preservation."""
 from pathlib import Path
@@ -8,13 +9,13 @@ ROOT=Path(__file__).resolve().parents[2]
 class RecipeContentAdmissionPreflight(unittest.TestCase):
     def test_exact_inverse_rejects_missing_duplicate_and_unrelated_mutants(self):
         for path,c in json.loads((ROOT/'scripts/tests/recipe_content_admission_inverse.json').read_text()).items():
-            s=pre_generation(path,restore_prewarm_off_main(path,(ROOT/path).read_text()))
+            s=pre_generation(path,restore_prewarm_off_main(path,deferred(path,(ROOT/path).read_text())))
             self.assertEqual(hashlib.sha256(restore(path,s).encode()).hexdigest(),c['parent_sha'])
             for f in c['fragments']:
                 for changed in [s.replace(f['new'],'',1),s+f['new'],s+'// unrelated\n']:
                     with self.assertRaises(AssertionError):restore(path,changed)
     def test_generation_save_and_rerun_share_actual_content_gate(self):
-        backend=restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())
+        backend=restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
         gate=backend.split('static func validateImportedContent',1)[1].split('/// Only',1)[0]
         for token in ['ingredient || action','!RecipeQuality.isNonFoodTitle(card)','card.title != "Untitled recipe"']:
             self.assertIn(token,gate)

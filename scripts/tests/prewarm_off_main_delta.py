@@ -108,44 +108,12 @@ GUARD_FILES={
    "        cook_stall_diag = ['CookStallDiagnosticsTests/testRowCarriesTheStallMarkers', 'CookStallDiagnosticsTests/testBufferIsBoundedAndJoinedInOrder']\n        prewarm_off_main = ['OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain', 'OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad', 'OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad']\n        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk + cook_stall_diag + prewarm_off_main))\n",1),
  ]),
 }
-# Newer-era unwrap (journal-typed-query #667 merged after this era): state-tolerant
-# reversal of that era's wraps inside the shared guard files, applied before this
-# era's strict fragments so they keep seeing this era's two states. BASE_SHA pins
-# the third exact state (pre-#671 bytes) reached when the typed era's restore has
-# already stripped all three eras in a composed call chain.
-TYPED_UNWRAP={
- 'scripts/tests/test_journal_delete_snapshot.py':[
-  ('restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text())))',
-   'restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text()))',1),
-  ('restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_bytes()))))',
-   'restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes())))',1),
-  ('current = restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text()));',
-   'current = restore_prewarm_off_main(path, (ROOT / path).read_text());',1),
-  ('from journal_entry_typed_query_delta import restore as restore_typed_entry\n','',1)],
- 'scripts/tests/test_journal_ui_host_handoff.py':[
-  ('restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text()))))',
-   'restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))',1),
-  ('restore_snapshot(path, restore_cook_stall_diag(path, restore_typed_entry(path, (ROOT / path).read_bytes())))',
-   'restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_bytes()))',1),
-  ('from journal_entry_typed_query_delta import restore as restore_typed_entry\n','',1)]}
-BASE_SHA={
- 'scripts/tests/test_journal_delete_snapshot.py':'0bddbaa412f483994993718f0ab2cf606de4b84a66b17e78eef07f0529980196',
- 'scripts/tests/test_journal_ui_host_handoff.py':'59b3ddd9c4467a905f7c8fcc07bd6324046a443eebac94d4f970ed3fff1f8ee7',
- 'scripts/tests/test_unit_lane_routing.py':'a5413cf1167700012b493933cb83bd4cc57cb8c1366ee7264fc77cf604af37e8'}
-def unwrap_typed(path,text):
-    for nested,unwrapped,n in TYPED_UNWRAP.get(path,[]):
-        if nested not in text:
-            continue
-        assert text.count(nested)==n,(path,nested[:60])
-        text=text.replace(nested,unwrapped)
-    return text
 def _restore_guard(path,raw):
     parent_sha,frags=GUARD_FILES[path]
     binary=isinstance(raw,bytes);text=raw.decode() if binary else raw
-    text=unwrap_typed(path,text)
     if all(new not in text for _,new,_ in frags):
-        assert hashlib.sha256(text.encode()).hexdigest() in (parent_sha,BASE_SHA[path])
-        return text.encode() if binary else text
+        assert hashlib.sha256(text.encode()).hexdigest()==parent_sha
+        return raw
     for old,new,n in sorted(frags,key=lambda f:-len(f[1])):
         assert text.count(new)==n
         text=text.replace(new,old)

@@ -1,13 +1,13 @@
-from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 """Static source/route checks only; never native Swift/device qualification."""
 from pathlib import Path
 import hashlib,json,re,unittest
 from multiline_caption_delta import restore
+from prewarm_off_main_delta import restore as restore_prewarm_off_main
 ROOT=Path(__file__).resolve().parents[2]
 class MultilineCaptionTests(unittest.TestCase):
  def test_exact_backend_inverse_and_all_missing_duplicate_unrelated_mutants(self):
   for path,c in json.loads((ROOT/'scripts/tests/multiline_caption_inverse.json').read_text()).items():
-   s=deferred(path,(ROOT/path).read_text())
+   s=restore_prewarm_off_main(path,(ROOT/path).read_text())
    self.assertEqual(hashlib.sha256(restore(path,s).encode()).hexdigest(),c['parent_sha'])
    for mutant in [s.replace(c['new'],'',1),s+c['new'],s+'// unrelated\n']:
     # Removing the whole additive route is exactly the historical parent;
@@ -16,7 +16,7 @@ class MultilineCaptionTests(unittest.TestCase):
     with self.assertRaises(AssertionError):restore(path,mutant)
    with self.assertRaises(AssertionError):restore(path,s.replace('MultilineCaptionImport.card(text)','MultilineCaptionImport.card(text + "changed")',1))
  def test_deterministic_route_precedes_model_and_preserves_source_rows(self):
-  s=deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()).split('private func importSource(',1)[1].split('@MainActor',1)[0]
+  s=restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()).split('private func importSource(',1)[1].split('@MainActor',1)[0]
   self.assertLess(s.index('MultilineCaptionImport.card(text)'),s.index('if modelAvailable()'))
   p=(ROOT/'Ate/Logic/MultilineCaptionImport.swift').read_text()
   for token in ['items.map { .init(name: $0, quantity: 0, unit: "", notes: nil) }','instruction: $0.element, timeSeconds: nil','sourceDraft = .init(text: text','servings: exactServings ?? 0','unknownServings: exactServings == nil','markers.count == 1']:

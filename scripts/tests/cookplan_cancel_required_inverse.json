@@ -1,0 +1,90 @@
+{
+ "files": {
+  "scripts/full-unit-required.txt": {
+   "parent_sha256": "018b97c35592b2f49d76829af09689f9ad44e0ae0a7fc94c3eb14f72a2ad66be",
+   "current_sha256": "cb248f805768092ba465f99d61ecb67addc5ae53ee8307c68b79affdfbaec51b",
+   "fragments": [
+    {
+     "old": "JournalDeleteSnapshotWalkTests/testMismatchedLabelsDisabledAliasesAndFramesStayVisible\n",
+     "new": "JournalDeleteSnapshotWalkTests/testMismatchedLabelsDisabledAliasesAndFramesStayVisible\nCookPlanCancelBackgroundTests/testCancelInBackgroundKeepsLocalCancelImmediateUnderSuspendedRemoval\nCookPlanCancelBackgroundTests/testCancelInBackgroundStaysOrderedBeforeLaterReenable\nCookPlanCancelBackgroundTests/testCancelInBackgroundReportsRetainedReminder\nCookPlanCancelBackgroundTests/testFailedLocalCancelLeavesStateUnchangedAndQueuesNoRemoval\n"
+    }
+   ]
+  },
+  "scripts/tests/test_unit_lane_routing.py": {
+   "parent_sha256": "a5413cf1167700012b493933cb83bd4cc57cb8c1366ee7264fc77cf604af37e8",
+   "current_sha256": "4868040aa549b5b3d1a71885e6514c13c4ed719ee116d4588a00a92b79b964b3",
+   "fragments": [
+    {
+     "old": "        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk))\n",
+     "new": "        cancel_background = ['CookPlanCancelBackgroundTests/testCancelInBackgroundKeepsLocalCancelImmediateUnderSuspendedRemoval', 'CookPlanCancelBackgroundTests/testCancelInBackgroundStaysOrderedBeforeLaterReenable', 'CookPlanCancelBackgroundTests/testCancelInBackgroundReportsRetainedReminder', 'CookPlanCancelBackgroundTests/testFailedLocalCancelLeavesStateUnchangedAndQueuesNoRemoval']\n        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk + cancel_background))\n"
+    }
+   ]
+  },
+  "scripts/tests/test_journal_delete_snapshot.py": {
+   "parent_sha256": "0bddbaa412f483994993718f0ab2cf606de4b84a66b17e78eef07f0529980196",
+   "current_sha256": "5f0c8159339c600c8fdb3b096620c0c010de65ae35fe497e8e7960b0b204b2df",
+   "fragments": [
+    {
+     "old": "from canonical_goals_property_wait_delta import restore as restore_goals\n",
+     "new": "from canonical_goals_property_wait_delta import restore as restore_goals\nfrom cookplan_cancel_required_delta import restore as restore_cancel_required\n"
+    },
+    {
+     "old": "            source = (ROOT / path).read_text()\n",
+     "new": "            source = restore_cancel_required(path, (ROOT / path).read_text())\n"
+    },
+    {
+     "old": "        path = 'scripts/full-unit-required.txt'; source = (ROOT / path).read_text(); parent = restore(path, source)\n",
+     "new": "        path = 'scripts/full-unit-required.txt'; source = restore_cancel_required(path, (ROOT / path).read_text()); parent = restore(path, source)\n"
+    }
+   ]
+  },
+  "scripts/tests/test_journal_ui_host_handoff.py": {
+   "parent_sha256": "59b3ddd9c4467a905f7c8fcc07bd6324046a443eebac94d4f970ed3fff1f8ee7",
+   "current_sha256": "ce0ae10e2ba3b76ded701dd8b297c2f0f71713b8214542394b4796fc96d06685",
+   "fragments": [
+    {
+     "old": "from journal_delete_snapshot_delta import restore as restore_snapshot\n",
+     "new": "from journal_delete_snapshot_delta import restore as restore_snapshot\nfrom cookplan_cancel_required_delta import restore as restore_cancel_required\n"
+    },
+    {
+     "old": "        for path, c in contract()['files'].items():\n            source = restore_snapshot(path, (ROOT / path).read_text())\n",
+     "new": "        for path, c in contract()['files'].items():\n            source = restore_snapshot(path, restore_cancel_required(path, (ROOT / path).read_text()))\n"
+    },
+    {
+     "old": "        path = '.github/workflows/journal-open-state-ui.yml'\n        current = restore_snapshot(path, (ROOT / path).read_text())\n",
+     "new": "        path = '.github/workflows/journal-open-state-ui.yml'\n        current = restore_snapshot(path, restore_cancel_required(path, (ROOT / path).read_text()))\n"
+    },
+    {
+     "old": "        path = 'scripts/full-unit-required.txt'\n        current = restore_snapshot(path, (ROOT / path).read_text())\n",
+     "new": "        path = 'scripts/full-unit-required.txt'\n        current = restore_snapshot(path, restore_cancel_required(path, (ROOT / path).read_text()))\n"
+    },
+    {
+     "old": "        path = '.github/workflows/journal-open-state-ui.yml'\n        source = restore_snapshot(path, (ROOT / path).read_text())\n",
+     "new": "        path = '.github/workflows/journal-open-state-ui.yml'\n        source = restore_snapshot(path, restore_cancel_required(path, (ROOT / path).read_text()))\n"
+    },
+    {
+     "old": "        path = 'scripts/full-unit-required.txt'; source = restore_snapshot(path, (ROOT / path).read_text())\n",
+     "new": "        path = 'scripts/full-unit-required.txt'; source = restore_snapshot(path, restore_cancel_required(path, (ROOT / path).read_text()))\n"
+    }
+   ]
+  },
+  "scripts/tests/test_canonical_goals_property_wait.py": {
+   "parent_sha256": "f6382f646a97ef0e154484b268856e9f8ee40a033a2477159222c33e1c4ff9e6",
+   "current_sha256": "16fb2018739eabd933f7fb64296b0f9a0a985a268028a20ad9bd0d78ad87ba8f",
+   "fragments": [
+    {
+     "old": "from canonical_goals_property_wait_delta import contract, restore\n",
+     "new": "from canonical_goals_property_wait_delta import contract, restore\nfrom cookplan_cancel_required_delta import restore as restore_cancel_required\n"
+    },
+    {
+     "old": "            source = (ROOT / path).read_bytes()\n",
+     "new": "            source = restore_cancel_required(path, (ROOT / path).read_bytes())\n"
+    },
+    {
+     "old": "            self.assertEqual(hashlib.sha256((ROOT / path).read_bytes()).hexdigest(), digest, path)\n",
+     "new": "            self.assertEqual(hashlib.sha256(restore_cancel_required(path, (ROOT / path).read_bytes())).hexdigest(), digest, path)\n"
+    }
+   ]
+  }
+ }
+}

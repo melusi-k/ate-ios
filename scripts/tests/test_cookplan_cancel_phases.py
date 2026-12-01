@@ -1,4 +1,6 @@
 """Fixed cancellation phase evidence, no repaired product behavior claim."""
+from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline
+from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation
 from pathlib import Path
 import hashlib
 import json
@@ -14,7 +16,7 @@ class CookPlanCancelPhaseTests(unittest.TestCase):
     def test_exact_inverse_and_mutants_fail_closed(self):
         contracts = json.loads((ROOT/'scripts/tests/cookplan_cancel_phase_inverse.json').read_text())
         for path, c in contracts.items():
-            source = (ROOT/path).read_text()
+            source = restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT/path).read_text()))
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), c['parent_sha256'])
             self.assertEqual(restore(path, old), old)
@@ -107,7 +109,7 @@ class CookPlanCancelPhaseTests(unittest.TestCase):
 
     def test_workflow_keeps_native_selection_pipeline_and_status(self):
         path = '.github/workflows/compile-check.yml'
-        source = (ROOT/path).read_text()
+        source = restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT/path).read_text()))
         old = restore(path, source)
         for token in ['-only-testing:', '-skip-testing:', '-default-test-execution-time-allowance', '-maximum-test-execution-time-allowance', '|| status=$?', 'exit "$status"', 'stop_lifecycle', 'scripts/stream-ui-test-progress.py']:
             self.assertEqual(source.count(token), old.count(token), token)

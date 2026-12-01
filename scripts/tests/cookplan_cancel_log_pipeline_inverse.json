@@ -1,0 +1,64 @@
+{
+ "files": {
+  ".github/workflows/compile-check.yml": {
+   "parent_sha256": "61fd64f40f3e4a796cf02323133cd8df7e0ee69d943f95c32a14dd5cd1959171",
+   "current_sha256": "40dc6d76082ca0dfb21fed22594db531c369e8d9e31fddb011828772d3e1bddf",
+   "fragments": [
+    {
+     "old": "            CODE_SIGNING_ALLOWED=NO || status=$?\n          stop_lifecycle",
+     "new": "            CODE_SIGNING_ALLOWED=NO 2>&1 | python3 -u scripts/stream-ui-test-progress.py --selection cookplan-cancel-ui --log cookplan-cancel-ui-tests.log || status=$?\n          stop_lifecycle"
+    }
+   ]
+  },
+  "scripts/tests/test_journal_delete_snapshot.py": {
+   "parent_sha256": "20bc244155965c612c078a7e978910ba30ae2218ff527ed19a72748876ffff31",
+   "current_sha256": "b5c7de52e2ab618a3a1ff83c0631d65e1ad078f6ed8a1bf3911065e86c4e8c1c",
+   "fragments": [
+    {
+     "old": "from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation\n",
+     "new": "from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline\nfrom cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation\n"
+    },
+    {
+     "old": "restore_cancel_required(path, restore_evidence_isolation(path, (ROOT / path).read_text()))",
+     "new": "restore_cancel_required(path, restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT / path).read_text())))"
+    },
+    {
+     "old": "restore_goals(path, restore_evidence_isolation(path, (ROOT / path).read_bytes()))",
+     "new": "restore_goals(path, restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT / path).read_bytes())))"
+    }
+   ]
+  },
+  "scripts/tests/test_journal_ui_host_handoff.py": {
+   "parent_sha256": "933be45cde36517ffaa545500768d3e23ddd01673b4b1ac3a557d226bfb4389e",
+   "current_sha256": "2d2be5bc485c57930300fef0497aac1b6fe1229b1c9704304f5181dbc8ddbd9d",
+   "fragments": [
+    {
+     "old": "from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation\n",
+     "new": "from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline\nfrom cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation\n"
+    },
+    {
+     "old": "restore_snapshot(path, restore_evidence_isolation(path, (ROOT / path).read_bytes()))",
+     "new": "restore_snapshot(path, restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT / path).read_bytes())))"
+    }
+   ]
+  },
+  "scripts/tests/test_canonical_goals_property_wait.py": {
+   "parent_sha256": "0653b260bb83c6ade5e54c49f734dc827d13f6283ceb745ad468d71136be139d",
+   "current_sha256": "139ca3fef58071952fd129a0c3e36a54e7682c70120ea7a783de8affd6cedcf6",
+   "fragments": [
+    {
+     "old": "from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation\n",
+     "new": "from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline\nfrom cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation\n"
+    },
+    {
+     "old": "            source = restore_cancel_required(path, restore_evidence_isolation(path, (ROOT / path).read_bytes()))",
+     "new": "            source = restore_cancel_required(path, restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT / path).read_bytes())))"
+    },
+    {
+     "old": "self.assertEqual(hashlib.sha256(restore_cancel_required(path, restore_evidence_isolation(path, (ROOT / path).read_bytes()))).hexdigest(), digest, path)",
+     "new": "self.assertEqual(hashlib.sha256(restore_cancel_required(path, restore_evidence_isolation(path, restore_log_pipeline(path, (ROOT / path).read_bytes())))).hexdigest(), digest, path)"
+    }
+   ]
+  }
+ }
+}

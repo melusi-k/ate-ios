@@ -175,15 +175,15 @@ CookStallDiagnosticsTests/testBufferIsBoundedAndJoinedInOrder
 ''','OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain\nOnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad\nOnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad\n'],
  'scripts/tests/test_unit_lane_routing.py':['''        cook_stall_diag = ['CookStallDiagnosticsTests/testRowCarriesTheStallMarkers', 'CookStallDiagnosticsTests/testBufferIsBoundedAndJoinedInOrder']
 ''',''' + cook_stall_diag''',"        prewarm_off_main = ['OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain', 'OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad', 'OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad']\n",''' + prewarm_off_main'''],
- 'scripts/tests/test_canonical_goals_property_wait.py':[IMPORT_LINE,'from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
- 'scripts/tests/test_journal_delete_snapshot.py':[IMPORT_LINE,'from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
+ 'scripts/tests/test_canonical_goals_property_wait.py':[IMPORT_LINE,'from journal_entry_typed_query_delta import restore as restore_typed_entry\n','from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
+ 'scripts/tests/test_journal_delete_snapshot.py':[IMPORT_LINE,'from journal_entry_typed_query_delta import restore as restore_typed_entry\n','from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
  'scripts/tests/test_merge_535_inverse_mutations.py':[IMPORT_LINE],
  'scripts/tests/test_merge_536_inverse_mutations.py':[IMPORT_LINE],
  'scripts/tests/test_add_title_query_diagnostic.py':[IMPORT_LINE],
- 'scripts/tests/test_journal_ui_host_handoff.py':[IMPORT_LINE,'from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
+ 'scripts/tests/test_journal_ui_host_handoff.py':[IMPORT_LINE,'from journal_entry_typed_query_delta import restore as restore_typed_entry\n','from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
  'scripts/tests/test_startup_liveness_diagnostic.py':[IMPORT_LINE],
  'scripts/tests/test_all_ui_prompt_source.py':[IMPORT_LINE],
- 'scripts/tests/test_today_tab_ui.py':[IMPORT_LINE],
+ 'scripts/tests/test_today_tab_ui.py':[IMPORT_LINE,'from journal_entry_typed_query_delta import restore as restore_typed_entry\n'],
  'scripts/tests/test_passive_receipt_653.py':[IMPORT_LINE],
  'scripts/tests/test_named_ui_red_rewrite.py':[IMPORT_LINE],
  'scripts/tests/test_group28_swipe_target.py':[IMPORT_LINE],
@@ -228,7 +228,7 @@ PINS={
   "parent_sha256": "786cb1c3269c4cd315855207a4b6fc75aec4f08e6892adf4d5e81cd24f5f6c87"
  },
  "scripts/tests/test_canonical_goals_property_wait.py": {
-  "current_sha256": "fb5f3b2fc27e1ca9495adef3fd78378aa72fd733ab9fcb75f4a3877238a76daf",
+  "current_sha256": "f4f2157f5fa4d2a711e3ed810003444c1824d778239bd014ee550db092531dc8",
   "parent_sha256": "f6382f646a97ef0e154484b268856e9f8ee40a033a2477159222c33e1c4ff9e6"
  },
  "scripts/tests/test_cook_entry_sample.py": {
@@ -252,11 +252,11 @@ PINS={
   "parent_sha256": "1fb80d4ad2b7cd7946a4e30bd0ee94271a6a3d095909a92f133d3a3f7e073d89"
  },
  "scripts/tests/test_journal_delete_snapshot.py": {
-  "current_sha256": "56775c030ccfbb17ad6dfafc3af964d9fe03c1496a9ef651df4867e4f87c5cd5",
+  "current_sha256": "6954094ceb7075f612fda11dc4bea9fc0a1d27b4034287bf4886d97ab8420d91",
   "parent_sha256": "0bddbaa412f483994993718f0ab2cf606de4b84a66b17e78eef07f0529980196"
  },
  "scripts/tests/test_journal_ui_host_handoff.py": {
-  "current_sha256": "2b67863843a0791abcda108f7ae27f431a4b69ab3fda2491fd1386c1da3e7500",
+  "current_sha256": "9bdb2ca9f36f11183f40203a92c9599efe1a262ed995d329690ee3b3ae4e3fa2",
   "parent_sha256": "59b3ddd9c4467a905f7c8fcc07bd6324046a443eebac94d4f970ed3fff1f8ee7"
  },
  "scripts/tests/test_live_query_capture.py": {
@@ -292,7 +292,7 @@ PINS={
   "parent_sha256": "ecb4c8dee86b4cc84f150ee4b2dd62ccf78a5b988fed6671d5a55fdf377d5a3d"
  },
  "scripts/tests/test_today_tab_ui.py": {
-  "current_sha256": "63dae2e13eb320c6e3c15748305cf3a7cbe1259242bb409a3bb6a9596359fa56",
+  "current_sha256": "f7bc77d0d23c4931fe146b33c26c778a3a8f3cae56c05e1d87235830f3110a97",
   "parent_sha256": "9422192c3968dea9eba0158e223b865d028bd92f5b6018f30d38dc2c7a43ed70"
  },
  "scripts/tests/test_unit_lane_routing.py": {
@@ -332,6 +332,36 @@ PREWARM_UNWRAP={
    '\n        source = restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_text()))',1),
   ("        path = 'scripts/full-unit-required.txt'; source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))",
    "        path = 'scripts/full-unit-required.txt'; source = restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_text()))",1)]}
+# Newer-era unwrap (journal-typed-query #667 merged after this era): state-tolerant,
+# applied before PREWARM_UNWRAP so each era's pairs keep seeing their own states.
+TYPED_QUERY_UNWRAP={
+ 'scripts/tests/test_canonical_goals_property_wait.py':[
+  ('source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_bytes())))',
+   'source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes()))',1),
+  ('hashlib.sha256(restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_bytes()))))',
+   'hashlib.sha256(restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes())))',1)],
+ 'scripts/tests/test_journal_delete_snapshot.py':[
+  ('restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text())))',
+   'restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text()))',1),
+  ('restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_bytes()))))',
+   'restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes())))',1),
+  ('current = restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text()));',
+   'current = restore_prewarm_off_main(path, (ROOT / path).read_text());',1)],
+ 'scripts/tests/test_journal_ui_host_handoff.py':[
+  ('restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text()))))',
+   'restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))',1),
+  ('restore_snapshot(path, restore_cook_stall_diag(path, restore_typed_entry(path, (ROOT / path).read_bytes())))',
+   'restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_bytes()))',1)],
+ 'scripts/tests/test_today_tab_ui.py':[
+  ('   s=restore_recorded_recipe(path,restore_cook_stall_diag(path,restore_typed_entry(path,(ROOT/path).read_text())))',
+   '   s=restore_recorded_recipe(path,restore_cook_stall_diag(path,(ROOT/path).read_text()))',1)]}
+def unwrap_typed(path,text):
+    for nested,unwrapped,n in TYPED_QUERY_UNWRAP.get(path,[]):
+        if nested not in text:
+            continue
+        assert text.count(nested)==n,(path,nested[:60])
+        text=text.replace(nested,unwrapped)
+    return text
 def unwrap_prewarm(path,text):
     for nested,unwrapped,n in PREWARM_UNWRAP.get(path.split(':',1)[-1],[]):
         if nested not in text:
@@ -342,6 +372,7 @@ def unwrap_prewarm(path,text):
 def restore(path,raw):
     key=path.split(':',1)[-1]
     binary=isinstance(raw,bytes);text=raw.decode() if binary else raw
+    text=unwrap_typed(key,text)
     text=unwrap_prewarm(key,text)
     for old,new in FRAGMENTS.get(key,[]):
         if new not in text:

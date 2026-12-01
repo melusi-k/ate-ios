@@ -83,6 +83,10 @@ final class JournalOpenStateUITests: XCTestCase {
         return action
     }
 
+    /// Journal entry rows are NavigationLinks (JournalViews), exposed as Buttons, so entry
+    /// lookups use typed app.buttons queries: an Any-typed descendants scan cost ~31s per
+    /// evaluation (run 46176513162, job 141076371485 step 8, retries t=103.41/134.52/165.69s)
+    /// and pushed testManualSaveFailureVisibleInCompactLandscape past the 240s allowance.
     private func any(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
     }
@@ -157,7 +161,7 @@ final class JournalOpenStateUITests: XCTestCase {
         let b = banner()
         XCTAssertTrue(b.label.contains("Journal unavailable"),
                       "the user must hear the journal could not be opened")
-        XCTAssertFalse(any("journal.entry").exists,
+        XCTAssertFalse(app.buttons["journal.entry"].exists,
                        "an unavailable journal must not show entries as if all is well")
         XCTAssertFalse(text("No journal entries yet").exists,
                        "an unavailable journal must not be presented as an empty healthy one")
@@ -203,7 +207,7 @@ extension JournalOpenStateUITests {
         editor.tap(); editor.typeText("Generic lentil supper reflection")
         app.buttons["journal.compose.save"].tap()
         wait(app.navigationBars["Journal"])
-        let row = any("journal.entry")
+        let row = app.buttons["journal.entry"]
         wait(row)
         XCTAssertTrue(row.label.contains("Generic lentil supper reflection"))
         XCTAssertFalse(row.label.contains("Balanced day"))
@@ -249,7 +253,7 @@ extension JournalOpenStateUITests {
         compose.tap(); compose.typeText(original)
         app.buttons["journal.compose.save"].tap()
         wait(app.navigationBars["Journal"])
-        let saved = app.descendants(matching: .any).matching(identifier: "journal.entry")
+        let saved = app.buttons.matching(identifier: "journal.entry")
             .matching(NSPredicate(format: "label CONTAINS %@", original)).firstMatch
         wait(saved); saved.tap()
         let detail = any("journal.detail.text")
@@ -273,7 +277,7 @@ extension JournalOpenStateUITests {
         wait(detail); XCTAssertEqual(detail.label, committedText)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         wait(app.navigationBars["Journal"])
-        let edited = app.descendants(matching: .any).matching(identifier: "journal.entry")
+        let edited = app.buttons.matching(identifier: "journal.entry")
             .matching(NSPredicate(format: "label CONTAINS %@", committedText)).firstMatch
         wait(edited)
         shot("reflection-edit-retry-refreshed-history")
@@ -297,7 +301,7 @@ extension JournalOpenStateUITests {
         compose.tap(); compose.typeText(original)
         app.buttons["journal.compose.save"].tap()
         wait(app.navigationBars["Journal"])
-        let saved = app.descendants(matching: .any).matching(identifier: "journal.entry")
+        let saved = app.buttons.matching(identifier: "journal.entry")
             .matching(NSPredicate(format: "label CONTAINS %@", original)).firstMatch
         wait(saved); saved.tap()
         let detail = any("journal.detail.text")
@@ -326,7 +330,7 @@ extension JournalOpenStateUITests {
         waitUntilGone(editor)
         app.navigationBars.buttons.element(boundBy: 0).tap()
         wait(app.navigationBars["Journal"])
-        let edited = app.descendants(matching: .any).matching(identifier: "journal.entry")
+        let edited = app.buttons.matching(identifier: "journal.entry")
             .matching(NSPredicate(format: "label CONTAINS %@", changed)).firstMatch
         wait(edited); edited.tap()
         wait(detail)
@@ -366,7 +370,7 @@ extension JournalOpenStateUITests {
         XCTAssertEqual(XCTWaiter.wait(for: [noDetailNodes], timeout: 10), .completed,
                        "Confirmed deletion must leave zero journal.detail.text nodes")
         wait(app.navigationBars["Journal"])
-        XCTAssertFalse(app.descendants(matching: .any).matching(identifier: "journal.entry")
+        XCTAssertFalse(app.buttons.matching(identifier: "journal.entry")
             .matching(NSPredicate(format: "label CONTAINS %@", original)).firstMatch.exists,
             "Confirmed deletion must remove the created reflection from history")
         shot("manual-crud-confirmed-deleted-history")
@@ -382,7 +386,7 @@ extension JournalOpenStateUITests {
         wait(compose); compose.tap(); compose.typeText(original)
         app.buttons["journal.compose.save"].tap()
         wait(app.navigationBars["Journal"])
-        let row = app.descendants(matching: .any).matching(identifier: "journal.entry")
+        let row = app.buttons.matching(identifier: "journal.entry")
             .matching(NSPredicate(format: "label CONTAINS %@", original)).firstMatch
         wait(row); row.tap()
         let detail = any("journal.detail.text")
@@ -430,7 +434,7 @@ extension JournalOpenStateUITests {
         discard.buttons["Discard draft"].tap()
         wait(app.navigationBars["Journal"])
         waitUntilGone(app.textViews["journal.compose.text"])
-        XCTAssertFalse(any("journal.entry").exists)
+        XCTAssertFalse(app.buttons["journal.entry"].exists)
         shot("manual-04-discarded-history")
     }
 
@@ -484,7 +488,7 @@ extension JournalOpenStateUITests {
         discard.buttons["Discard draft"].tap()
         waitUntilGone(editor)
         wait(app.navigationBars["Journal"])
-        XCTAssertFalse(any("journal.entry").exists)
+        XCTAssertFalse(app.buttons["journal.entry"].exists)
     }
 
     func testManualSaveUnavailableRetainsDraftAndShowsError() {

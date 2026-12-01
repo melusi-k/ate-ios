@@ -339,7 +339,14 @@ def unwrap_prewarm(path,text):
         assert text.count(nested)==n,(path,nested[:60])
         text=text.replace(nested,unwrapped)
     return text
+# Newer-era unwrap (CookPlan cancel-dismiss slice): its restore maps live bytes to the bytes this
+# era pinned for the files they share; any other state is left to this module's own strict gates.
+from cookplan_cancel_dismiss_delta import restore as _restore_dismiss
+def _newer_dismiss(path,raw):
+    try:return _restore_dismiss(path,raw)
+    except AssertionError:return raw
 def restore(path,raw):
+    raw=_newer_dismiss(path,raw)
     key=path.split(':',1)[-1]
     binary=isinstance(raw,bytes);text=raw.decode() if binary else raw
     text=unwrap_prewarm(key,text)

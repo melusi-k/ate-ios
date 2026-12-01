@@ -1,3 +1,4 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 from recipe_streaming_delta import restore as pre_streaming
 """Current simplified-path checks alongside exact historical inverses. Not Swift/UI proof."""
 from pathlib import Path
@@ -7,7 +8,7 @@ ROOT=Path(__file__).resolve().parents[2]
 
 class SimplifiedGenerationPreflight(unittest.TestCase):
     def test_actual_paths_are_single_pass_without_repair_examples_or_tools(self):
-        backend=pre_streaming('Ate/Services/OnDeviceBackend.swift',restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
+        backend=pre_streaming('Ate/Services/OnDeviceBackend.swift',restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())))
         self.assertNotIn('GenerationCancellation.optionalRepair',backend)
         self.assertNotIn('RecipePrompt.retryInstruction',backend)
         source=backend.split('    private func importSource(',1)[1].split('    @MainActor',1)[0]

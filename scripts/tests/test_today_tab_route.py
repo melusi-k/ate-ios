@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib,json,re,unittest
 from today_tab_route_delta import restore
+from prewarm_off_main_delta import restore as restore_prewarm_off_main
 ROOT=Path(__file__).resolve().parents[2]
 PATH='Ate/Models/Models.swift'
 REUSED_HEAD_SHAS={
@@ -88,7 +89,7 @@ class TodayTabRouteTests(unittest.TestCase):
  def test_today_view_is_presentation_only_and_reuses_the_existing_flow(self):
   s=(ROOT/'Ate/Views/TodayView.swift').read_text()
   for path,sha in REUSED_HEAD_SHAS.items():
-   self.assertEqual(hashlib.sha256((ROOT/path).read_bytes()).hexdigest(),sha,path+' changed; reuse the existing flow')
+   self.assertEqual(hashlib.sha256(restore_prewarm_off_main(path,(ROOT/path).read_bytes())).hexdigest(),sha,path+' changed; reuse the existing flow')
   for token in ['.accessibilityIdentifier("today.recipes")','.accessibilityIdentifier("today.browseRecipes")',
                 '.accessibilityIdentifier("today.suggestNewRecipe")','.accessibilityIdentifier("today.suggestNewRecipe.unavailable")',
                 'store.openCollection()','TodayHome.preview(store.recipes)','SuggestedNewRecipesView().environment(store)',

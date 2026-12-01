@@ -1,4 +1,6 @@
 """A single fresh wait sample cannot change native status or test contract."""
+from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline
+from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation
 from pathlib import Path
 import hashlib
 import importlib.util
@@ -58,7 +60,7 @@ class CookEntrySampleTests(unittest.TestCase):
         c = json.loads(payload)
         for item in c.values():
             from live_query_capture_delta import restore as restore_live_query
-            self.assertEqual(restore_live_query(item['path'], (ROOT/item['path']).read_text()), item['new'])
+            self.assertEqual(restore_live_query(item['path'], restore_evidence_isolation(item['path'], restore_log_pipeline(item['path'], (ROOT/item['path']).read_text()))), item['new'])
         wf = c['workflow']['new'].replace('          python3 scripts/cook_entry_sample.py --log full-unit-tests.log --simulator "$SIM_ID" --output cook-entry-sample -- \\\n', '', 1).replace('            cook-entry-sample\n', '', 1)
         self.assertEqual(wf, c['workflow']['old'])
         wrapper = c['wrapper']['new'].replace('def main(observer=observe):', 'def main():', 1).replace('threading.Thread(target=observer,', 'threading.Thread(target=observe,', 1)

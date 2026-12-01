@@ -1,4 +1,6 @@
 """Mutations must fail through the original guard methods, after approved inverses."""
+from cookplan_cancel_log_pipeline_delta import restore as restore_log_pipeline
+from cookplan_cancel_evidence_isolation_delta import restore as restore_evidence_isolation
 from pathlib import Path
 import importlib,json,unittest
 from unittest.mock import patch
@@ -52,7 +54,7 @@ class Merge535InverseMutationTests(unittest.TestCase):
                 continue
             from named_ui_red_rewrite_delta import restore as restore_named_reds
             from ui_progress_stream_delta import restore as restore_progress
-            raw=restore_named_reds(key,restore_progress(key,(ROOT/contract['path']).read_text()))
+            raw=restore_named_reds(key,restore_progress(key,restore_evidence_isolation(contract['path'],restore_log_pipeline(contract['path'],(ROOT/contract['path']).read_text()))))
             for fragment in contract['inverse_fragments']:
                 old=fragment['merged_fragment']
                 with self.subTest(contract=key,fragment=old[:60]):

@@ -91,10 +91,10 @@ class ProgressStreamTests(unittest.TestCase):
             finally:
                 if process.poll() is None:process.kill();process.communicate()
 
-    def test_workflow_only_streams_two_existing_commands(self):
+    def test_workflow_only_streams_named_commands(self):
         text=(ROOT/'.github/workflows/compile-check.yml').read_text()
-        self.assertEqual(text.count('| python3 -u scripts/stream-ui-test-progress.py'),2)
-        for name in ['nutrition-ui','cook-ingredients']:
+        self.assertEqual(text.count('| python3 -u scripts/stream-ui-test-progress.py'),3)
+        for name in ['nutrition-ui','cook-ingredients','cookplan-cancel-ui']:
             self.assertIn('--selection '+name,text)
         script=(ROOT/'scripts/stream-ui-test-progress.py').read_text()
         for forbidden in ['subprocess.', 'xcodebuild', 'os.kill(', 'os.system(']:

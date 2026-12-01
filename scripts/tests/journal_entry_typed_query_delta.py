@@ -59,6 +59,54 @@ PY_REVERTS={
    ('   s=restore_typed_entry(path,restore_recorded_recipe(path,(ROOT/path).read_text()))\n','   s=restore_recorded_recipe(path,(ROOT/path).read_text())\n'),
   ]},
 }
+# Newer-era unwrap (cook-stall #671 + prewarm #672 landed on main after this branch was
+# cut): state-tolerant reversal of those eras' edits inside the three guard files this
+# era shares with them, newest first. After unwrapping, the bytes are this branch's own
+# form, so the strict sha gates below are unchanged. Absence is fine (parent states);
+# anything unexpected still fails the sha gate.
+NEWER_UNWRAP={
+ 'scripts/tests/test_journal_delete_snapshot.py':[
+  ('            source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text())))',
+   '            source = restore_typed_entry(path, (ROOT / path).read_text())',1),
+  ('hashlib.sha256(restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_bytes())))))',
+   'hashlib.sha256(restore_goals(path, restore_typed_entry(path, (ROOT / path).read_bytes())))',1),
+  ('        current = restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text()));',
+   '        current = restore_typed_entry(path, (ROOT / path).read_text());',1),
+  ("path = 'scripts/full-unit-required.txt'; source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text()));",
+   "path = 'scripts/full-unit-required.txt'; source = (ROOT / path).read_text();",1),
+  ("path = 'project.yml'; source = restore_prewarm_off_main(path, (ROOT / path).read_text());",
+   "path = 'project.yml'; source = (ROOT / path).read_text();",1)],
+ 'scripts/tests/test_journal_ui_host_handoff.py':[
+  ('            source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text()))))',
+   '            source = restore_snapshot(path, restore_typed_entry(path, (ROOT / path).read_text()))',1),
+  ('hashlib.sha256(restore_snapshot(path, restore_cook_stall_diag(path, restore_typed_entry(path, (ROOT / path).read_bytes()))))',
+   'hashlib.sha256(restore_snapshot(path, restore_typed_entry(path, (ROOT / path).read_bytes())))',1),
+  ('restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))',
+   'restore_snapshot(path, (ROOT / path).read_text())',4)],
+ 'scripts/tests/test_today_tab_ui.py':[
+  ('   s=restore_recorded_recipe(path,restore_cook_stall_diag(path,restore_typed_entry(path,(ROOT/path).read_text())))',
+   '   s=restore_typed_entry(path,restore_recorded_recipe(path,(ROOT/path).read_text()))',1)]}
+NEWER_REMOVALS={
+ 'scripts/tests/test_journal_delete_snapshot.py':[
+  'from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag\n',
+  'from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
+ 'scripts/tests/test_journal_ui_host_handoff.py':[
+  'from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag\n',
+  'from prewarm_off_main_delta import restore as restore_prewarm_off_main\n'],
+ 'scripts/tests/test_today_tab_ui.py':[
+  'from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag\n']}
+def unwrap_newer(path,text):
+    for nested,unwrapped,n in NEWER_UNWRAP.get(path,[]):
+        if nested not in text:
+            continue
+        assert text.count(nested)==n,(path,nested[:60])
+        text=text.replace(nested,unwrapped)
+    for added in NEWER_REMOVALS.get(path,[]):
+        if added not in text:
+            continue
+        assert text.count(added)==1,path
+        text=text.replace(added,'',1)
+    return text
 import hashlib
 def restore(path,raw):
     path=path.split(':',1)[-1]
@@ -66,6 +114,7 @@ def restore(path,raw):
     if path!='AteUITests/JournalOpenStateUITests.swift':
         if path not in PY_REVERTS:return raw
         text=raw.decode() if binary else raw
+        text=unwrap_newer(path,text)
         c=PY_REVERTS[path]
         h=hashlib.sha256(text.encode()).hexdigest()
         if h==c['old_sha']:return raw

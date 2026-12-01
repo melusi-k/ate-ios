@@ -1,3 +1,4 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 """Packet D (fix/pasted-recipe-source-binding) OnDeviceBackend partition on main:
        exact inverse-removal blocks, never hash replacement. Restoring this
        partition (and the packet A advisory-gap partition) reconstructs the
@@ -38,13 +39,13 @@ def restore_source_binding_partition(test, s):
 class SourceBindingPartitionContracts(unittest.TestCase):
     def test_exact_original_backend_reconstructs(self):
         from test_advisory_gap_repair import restore_advisory_gap_partition
-        s = restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())
+        s = restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
         s = restore_source_binding_partition(self, s)
         s = restore_advisory_gap_partition(self, s)
         self.assertEqual(hashlib.sha256(s.encode()).hexdigest(), '7483038b7d3649a9fde0e4b99bdb2ace7a8a811e71190145e34f3f14ad6dc609')
 
     def test_missing_and_duplicate_mutants_fail(self):
-        s = restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())
+        s = restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
         for changed in [s + PACKET_D_REMOVE[0], s.replace(PACKET_D2_SWAPS[0][0], PACKET_D2_SWAPS[0][1], 1)]:
             with self.assertRaises(AssertionError):
                 restore_source_binding_partition(self, changed)

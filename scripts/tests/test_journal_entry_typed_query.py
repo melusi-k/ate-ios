@@ -1,6 +1,6 @@
 from pathlib import Path
 import unittest
-from journal_entry_typed_query_delta import restore,HELPER_OLD,HELPER_NEW,QUERY_OLD,QUERY_NEW,ANY_OLD,ANY_NEW,PY_REVERTS
+from journal_entry_typed_query_delta import restore,HELPER_OLD,HELPER_NEW,QUERY_OLD,QUERY_NEW,ANY_OLD,ANY_NEW,PY_REVERTS,unwrap_newer
 ROOT=Path(__file__).resolve().parents[2]
 PATH='AteUITests/JournalOpenStateUITests.swift'
 class JournalEntryTypedQuery(unittest.TestCase):
@@ -36,7 +36,8 @@ class JournalEntryTypedQuery(unittest.TestCase):
         import hashlib
         for path, c in PY_REVERTS.items():
             disk = (ROOT / path).read_bytes()
-            self.assertEqual(hashlib.sha256(disk).hexdigest(), c['new_sha'], path)
+            # Merged live bytes carry the newer eras' wraps; unwrapped they are this era's own form.
+            self.assertEqual(hashlib.sha256(unwrap_newer(path, disk.decode()).encode()).hexdigest(), c['new_sha'], path)
             old = restore(path, disk)
             self.assertEqual(hashlib.sha256(old).hexdigest(), c['old_sha'], path)
             self.assertEqual(restore(path, old), old, path)

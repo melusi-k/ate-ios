@@ -8,13 +8,12 @@ from journal_delete_snapshot_delta import contract, restore
 from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 from canonical_goals_property_wait_delta import restore as restore_goals
 from prewarm_off_main_delta import restore as restore_prewarm_off_main
-from journal_entry_typed_query_delta import restore as restore_typed_entry
 ROOT = Path(__file__).resolve().parents[2]
 
 class JournalDeleteSnapshotTests(unittest.TestCase):
     def test_exact_inverse_and_all_historical_pins(self):
         for path, entry in contract()['files'].items():
-            source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text())))
+            source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text()))
             self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), entry['current_sha256'])
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), entry['parent_sha256'])
@@ -23,11 +22,11 @@ class JournalDeleteSnapshotTests(unittest.TestCase):
             for mutant in [source + '// unrelated', source[:-1]]:
                 with self.assertRaises(AssertionError): restore(path, mutant)
         for path, digest in contract()['protected_sha256'].items():
-            self.assertEqual(hashlib.sha256(restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_bytes()))))).hexdigest(), digest, path)
+            self.assertEqual(hashlib.sha256(restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes())))).hexdigest(), digest, path)
 
     def test_every_journey_and_assertion_stays_byte_identical(self):
         path = 'AteUITests/JournalOpenStateUITests.swift'
-        current = restore_prewarm_off_main(path, restore_typed_entry(path, (ROOT / path).read_text())); old = restore(path, current)
+        current = restore_prewarm_off_main(path, (ROOT / path).read_text()); old = restore(path, current)
         start = '    private func uniqueDeleteAlertAction'; end = '    private func any('
         split = lambda s: (s.split(start, 1)[0], s.split(end, 1)[1])
         self.assertEqual(split(current), split(old))

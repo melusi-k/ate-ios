@@ -9,12 +9,13 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT/'scripts'))
 from cookplan_cancel_phase_delta import restore
 import ui_query_samples as M
+from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 
 class CookPlanCancelPhaseTests(unittest.TestCase):
     def test_exact_inverse_and_mutants_fail_closed(self):
         contracts = json.loads((ROOT/'scripts/tests/cookplan_cancel_phase_inverse.json').read_text())
         for path, c in contracts.items():
-            source = (ROOT/path).read_text()
+            source = restore_cook_stall_diag(path, (ROOT/path).read_text())
             old = restore(path, source)
             self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), c['parent_sha256'])
             self.assertEqual(restore(path, old), old)
@@ -78,7 +79,7 @@ class CookPlanCancelPhaseTests(unittest.TestCase):
 
     def test_workflow_keeps_native_selection_pipeline_and_status(self):
         path = '.github/workflows/compile-check.yml'
-        source = (ROOT/path).read_text()
+        source = restore_cook_stall_diag(path, (ROOT/path).read_text())
         old = restore(path, source)
         for token in ['-only-testing:', '-skip-testing:', '-default-test-execution-time-allowance', '-maximum-test-execution-time-allowance', '|| status=$?', 'exit "$status"', 'stop_lifecycle', 'scripts/stream-ui-test-progress.py']:
             self.assertEqual(source.count(token), old.count(token), token)

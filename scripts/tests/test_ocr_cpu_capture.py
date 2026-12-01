@@ -1,9 +1,11 @@
+from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 from pathlib import Path
 import unittest,hashlib
+from prewarm_off_main_delta import restore as restore_prewarm_off_main
 ROOT=Path(__file__).resolve().parents[2]
 class OCRCPUCaptureContracts(unittest.TestCase):
     def test_only_observation_changes(self):
-        s=(ROOT/"Ate/Services/OnDeviceBackend.swift").read_text()
+        s=restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/"Ate/Services/OnDeviceBackend.swift").read_text()))
         # Packet D source-binding and packet A advisory-gap repair partitions
         # (post-#580 layers on main): exact inverse-removal first, so the
         # frozen #512-era OCR assertions and remainder hash below stay untouched.

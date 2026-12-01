@@ -1,0 +1,112 @@
+{
+  "files": {
+    "Ate/Services/OnDeviceBackend.swift": {
+      "parent_sha256": "a50e4717a0e86511646d62dfc67fa6f7d9b702528f4fb105fa4d9580ccb38498",
+      "current_sha256": "f7cccc331b6877c348c23c8f40239b9f3009deb77daad94d34b1bde86cf8daec",
+      "fragments": [
+        {
+          "old": "                        diagnostic?.mark(.ocrCompleted)\n                        finish(.success(lines.joined(separator: \"\\n\")))\n                    } catch {\n                        #if DEBUG\n",
+          "new": "                        diagnostic?.mark(.ocrCompleted)\n                        finish(.success(lines.joined(separator: \"\\n\")))\n                        #if DEBUG\n                        cpuCapture?.flush()\n                        #endif\n                    } catch {\n                        #if DEBUG\n"
+        },
+        {
+          "old": "                        diagnostic?.mark(.ocrFailed)\n                        finish(.failure(error))\n                    }\n                }\n",
+          "new": "                        diagnostic?.mark(.ocrFailed)\n                        finish(.failure(error))\n                        #if DEBUG\n                        cpuCapture?.flush()\n                        #endif\n                    }\n                }\n"
+        },
+        {
+          "old": "    /// Two actual OCR unit fixtures opt in via their already-supplied diagnostic.\n    /// Per-worker six-point maximum, no polling or synchronization/timeout decision.\n    func cpuCapture() -> OCRCPUPhaseCapture { OCRCPUPhaseCapture(trace: id) }\n}\n\nstruct OCRCPUPhaseCapture {\n    let trace: String\n    private let started = ProcessInfo.processInfo.systemUptime\n    private let startedCPU = clock()\n    private static let logger = Logger(subsystem: \"com.melusik.ate\", category: \"photo-import-cpu\")\n    func mark(_ phase: String) {\n        let wall = ProcessInfo.processInfo.systemUptime - started\n        let cpu = Double(clock() - startedCPU) / Double(CLOCKS_PER_SEC)\n        let info = ProcessInfo.processInfo\n        // CPU is THIS PROCESS aggregate, not Vision service or host CPU. Ratios\n        // are diagnostic only, never proof of contention or an optimization verdict.\n        Self.logger.notice(\"trace=\\(trace, privacy: .public) phase=\\(phase, privacy: .public) wall_s=\\(wall, privacy: .public) process_cpu_s=\\(cpu, privacy: .public) active_cpus=\\(info.activeProcessorCount, privacy: .public) thermal=\\(info.thermalState.rawValue, privacy: .public) uptime=\\(info.systemUptime, privacy: .public)\")\n    }\n}\n",
+          "new": "    /// Two actual OCR unit fixtures opt in via their already-supplied diagnostic.\n    /// Per-worker six-point maximum, no polling or synchronization/timeout decision.\n    /// Rows are captured eagerly in mark and emitted only by flush after the caller\n    /// is resumed, so a blocked or frozen log pipeline cannot stretch the measured leg.\n    func cpuCapture() -> OCRCPUPhaseCapture { OCRCPUPhaseCapture(trace: id) }\n}\n\nfinal class OCRCPUPhaseCapture: @unchecked Sendable {\n    struct Row: Equatable {\n        let phase: String\n        let wall: TimeInterval\n        let cpu: Double\n        let activeCPUs: Int\n        let thermal: Int\n        let uptime: TimeInterval\n    }\n    let trace: String\n    private let started = ProcessInfo.processInfo.systemUptime\n    private let startedCPU = clock()\n    private let lock = NSLock()\n    private(set) var rows: [Row] = []\n    private(set) var emittedRowCount = 0\n    private static let logger = Logger(subsystem: \"com.melusik.ate\", category: \"photo-import-cpu\")\n    init(trace: String) { self.trace = trace }\n    /// Captures values eagerly and never logs: nothing in the measured worker leg\n    /// can block on the unified-log pipeline.\n    func mark(_ phase: String) {\n        let info = ProcessInfo.processInfo\n        let row = Row(phase: phase,\n                      wall: info.systemUptime - started,\n                      cpu: Double(clock() - startedCPU) / Double(CLOCKS_PER_SEC),\n                      activeCPUs: info.activeProcessorCount,\n                      thermal: info.thermalState.rawValue,\n                      uptime: info.systemUptime)\n        lock.lock()\n        rows.append(row)\n        lock.unlock()\n    }\n    /// Emits every captured row in order after the caller has been resumed.\n    /// CPU is THIS PROCESS aggregate, not Vision service or host CPU. Ratios\n    /// are diagnostic only, never proof of contention or an optimization verdict.\n    func flush() {\n        lock.lock()\n        let pending = rows\n        rows = []\n        emittedRowCount += pending.count\n        lock.unlock()\n        for row in pending {\n            Self.logger.notice(\"trace=\\(self.trace, privacy: .public) phase=\\(row.phase, privacy: .public) wall_s=\\(row.wall, privacy: .public) process_cpu_s=\\(row.cpu, privacy: .public) active_cpus=\\(row.activeCPUs, privacy: .public) thermal=\\(row.thermal, privacy: .public) uptime=\\(row.uptime, privacy: .public)\")\n        }\n    }\n}\n"
+        }
+      ]
+    },
+    "scripts/full-unit-required.txt": {
+      "parent_sha256": "9f837c54312014935b01bc9210e83ac8028850a05a26cc6d2b4de9ff21508db2",
+      "current_sha256": "6e297ad802100be8e85ad5a22a47131af0b15ed3d76a22a360f47f09b43e28b1",
+      "fragments": [
+        {
+          "old": "OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad\nOnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad\n",
+          "new": "OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad\nOnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad\nOCRCPUPhaseCaptureTests/testMarksCaptureEagerlyAndFlushEmitsInOrderOnce\n"
+        }
+      ]
+    },
+    "scripts/tests/test_unit_lane_routing.py": {
+      "parent_sha256": "209c6a09885542aada30a76eea18689c0ec461d03fb9112cd8b9c53a0679bae2",
+      "current_sha256": "2ca4714ea390a0cee0ab0725aaa9b349f0f0d80f39ff709e74aec70832312db0",
+      "fragments": [
+        {
+          "old": "        cook_stall_diag = ['CookStallDiagnosticsTests/testRowCarriesTheStallMarkers', 'CookStallDiagnosticsTests/testBufferIsBoundedAndJoinedInOrder']\n        prewarm_off_main = ['OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain', 'OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad', 'OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad']\n        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk + cook_stall_diag + prewarm_off_main))\n        actual = (ROOT / 'scripts/full-unit-required.txt').read_text().splitlines()\n        self.assertEqual(actual, union)\n",
+          "new": "        cook_stall_diag = ['CookStallDiagnosticsTests/testRowCarriesTheStallMarkers', 'CookStallDiagnosticsTests/testBufferIsBoundedAndJoinedInOrder']\n        prewarm_off_main = ['OnDeviceBackendPrewarmTests/testPrewarmSchedulesTheBlockingLoadOffTheCallingActorAndPublishesOnMain', 'OnDeviceBackendPrewarmTests/testConcurrentPrewarmCallsScheduleOnlyOneLoad', 'OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad']\n        cpu_capture_deferred = ['OCRCPUPhaseCaptureTests/testMarksCaptureEagerlyAndFlushEmitsInOrderOnce']\n        union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk + cook_stall_diag + prewarm_off_main + cpu_capture_deferred))\n        actual = (ROOT / 'scripts/full-unit-required.txt').read_text().splitlines()\n        self.assertEqual(actual, union)\n"
+        }
+      ]
+    },
+    "scripts/tests/test_journal_delete_snapshot.py": {
+      "parent_sha256": "56775c030ccfbb17ad6dfafc3af964d9fe03c1496a9ef651df4867e4f87c5cd5",
+      "current_sha256": "b84c0e452a4fd86be949bb161f6b834781b88029de1743d1fc63d27ea86963b8",
+      "fragments": [
+        {
+          "old": "\"\"\"Guard the snapshot-only query correction, not native qualification.\"\"\"\nfrom pathlib import Path\n",
+          "new": "from ocr_cpu_capture_deferred_emit_delta import restore as deferred\n\"\"\"Guard the snapshot-only query correction, not native qualification.\"\"\"\nfrom pathlib import Path\n"
+        },
+        {
+          "old": "    def test_exact_inverse_and_all_historical_pins(self):\n        for path, entry in contract()['files'].items():\n            source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text()))\n            self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), entry['current_sha256'])\n            old = restore(path, source)\n",
+          "new": "    def test_exact_inverse_and_all_historical_pins(self):\n        for path, entry in contract()['files'].items():\n            source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_text())))\n            self.assertEqual(hashlib.sha256(source.encode()).hexdigest(), entry['current_sha256'])\n            old = restore(path, source)\n"
+        },
+        {
+          "old": "                with self.assertRaises(AssertionError): restore(path, mutant)\n        for path, digest in contract()['protected_sha256'].items():\n            self.assertEqual(hashlib.sha256(restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes())))).hexdigest(), digest, path)\n\n    def test_every_journey_and_assertion_stays_byte_identical(self):\n        path = 'AteUITests/JournalOpenStateUITests.swift'\n        current = restore_prewarm_off_main(path, (ROOT / path).read_text()); old = restore(path, current)\n        start = '    private func uniqueDeleteAlertAction'; end = '    private func any('\n        split = lambda s: (s.split(start, 1)[0], s.split(end, 1)[1])\n",
+          "new": "                with self.assertRaises(AssertionError): restore(path, mutant)\n        for path, digest in contract()['protected_sha256'].items():\n            self.assertEqual(hashlib.sha256(restore_goals(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_bytes()))))).hexdigest(), digest, path)\n\n    def test_every_journey_and_assertion_stays_byte_identical(self):\n        path = 'AteUITests/JournalOpenStateUITests.swift'\n        current = restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_text())); old = restore(path, current)\n        start = '    private func uniqueDeleteAlertAction'; end = '    private func any('\n        split = lambda s: (s.split(start, 1)[0], s.split(end, 1)[1])\n"
+        },
+        {
+          "old": "\n    def test_shared_exact_helper_compiles_in_existing_native_unit_target(self):\n        path = 'project.yml'; source = restore_prewarm_off_main(path, (ROOT / path).read_text()); parent = restore(path, source)\n        spec = yaml.safe_load(source); old = yaml.safe_load(parent)\n        self.assertEqual(spec['targets'].keys(), old['targets'].keys())\n",
+          "new": "\n    def test_shared_exact_helper_compiles_in_existing_native_unit_target(self):\n        path = 'project.yml'; source = restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_text())); parent = restore(path, source)\n        spec = yaml.safe_load(source); old = yaml.safe_load(parent)\n        self.assertEqual(spec['targets'].keys(), old['targets'].keys())\n"
+        },
+        {
+          "old": "\n    def test_six_native_adversarial_cases_remain_mandatory(self):\n        path = 'scripts/full-unit-required.txt'; source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())); parent = restore(path, source)\n        required = contract()['required_native']\n        self.assertEqual(source, parent + '\\n'.join(required) + '\\n')\n",
+          "new": "\n    def test_six_native_adversarial_cases_remain_mandatory(self):\n        path = 'scripts/full-unit-required.txt'; source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_text()))); parent = restore(path, source)\n        required = contract()['required_native']\n        self.assertEqual(source, parent + '\\n'.join(required) + '\\n')\n"
+        }
+      ]
+    },
+    "scripts/tests/test_journal_ui_host_handoff.py": {
+      "parent_sha256": "2b67863843a0791abcda108f7ae27f431a4b69ab3fda2491fd1386c1da3e7500",
+      "current_sha256": "c59eac590571f78474ec042b24d2eb2ce607cced7a8f14315629c52f30aad904",
+      "fragments": [
+        {
+          "old": "\"\"\"Journal UI must not inherit a terminated unit host; coverage stays blocking.\"\"\"\nfrom pathlib import Path\n",
+          "new": "from ocr_cpu_capture_deferred_emit_delta import restore as deferred\n\"\"\"Journal UI must not inherit a terminated unit host; coverage stays blocking.\"\"\"\nfrom pathlib import Path\n"
+        },
+        {
+          "old": "    def test_exact_inverse_and_protected_native_bodies(self):\n        for path, c in contract()['files'].items():\n            source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))\n            old = restore(path, source)\n            self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), c['parent_sha256'])\n",
+          "new": "    def test_exact_inverse_and_protected_native_bodies(self):\n        for path, c in contract()['files'].items():\n            source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_text()))))\n            old = restore(path, source)\n            self.assertEqual(hashlib.sha256(old.encode()).hexdigest(), c['parent_sha256'])\n"
+        },
+        {
+          "old": "                    restore(path, mutant)\n        for path, digest in contract()['protected_sha256'].items():\n            self.assertEqual(hashlib.sha256(restore_snapshot(path, restore_cook_stall_diag(path, (ROOT / path).read_bytes()))).hexdigest(), digest, path)\n\n    def test_journal_changes_only_the_duplicate_unit_selector(self):\n        path = '.github/workflows/journal-open-state-ui.yml'\n        current = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))\n        old = restore(path, current)\n        scrub = lambda s: '\\n'.join(line for line in s.splitlines() if not line.strip().startswith('#') and '-only-testing:AteTests/JournalReflectionEditTests' not in line and '\"JournalReflectionEditTests test' not in line)\n",
+          "new": "                    restore(path, mutant)\n        for path, digest in contract()['protected_sha256'].items():\n            self.assertEqual(hashlib.sha256(restore_snapshot(path, restore_cook_stall_diag(path, deferred(path,(ROOT / path).read_bytes())))).hexdigest(), digest, path)\n\n    def test_journal_changes_only_the_duplicate_unit_selector(self):\n        path = '.github/workflows/journal-open-state-ui.yml'\n        current = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_text()))))\n        old = restore(path, current)\n        scrub = lambda s: '\\n'.join(line for line in s.splitlines() if not line.strip().startswith('#') and '-only-testing:AteTests/JournalReflectionEditTests' not in line and '\"JournalReflectionEditTests test' not in line)\n"
+        },
+        {
+          "old": "        c = contract()\n        path = 'scripts/full-unit-required.txt'\n        current = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))\n        old = restore(path, current)\n        self.assertEqual(current, old + '\\n'.join(c['required']) + '\\n')\n",
+          "new": "        c = contract()\n        path = 'scripts/full-unit-required.txt'\n        current = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_text()))))\n        old = restore(path, current)\n        self.assertEqual(current, old + '\\n'.join(c['required']) + '\\n')\n"
+        },
+        {
+          "old": "    def test_old_mixed_selection_or_lost_coverage_mutants_fail_pin(self):\n        path = '.github/workflows/journal-open-state-ui.yml'\n        source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))\n        mixed = source.replace('-only-testing:AteUITests/CanonicalUpgradeUITests', '-only-testing:AteTests/JournalReflectionEditTests \\\\\\n            -only-testing:AteUITests/CanonicalUpgradeUITests', 1)\n        with self.assertRaises(AssertionError): restore(path, mixed)\n        path = 'scripts/full-unit-required.txt'; source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_text())))\n        for identity in contract()['required']:\n            with self.assertRaises(AssertionError): restore(path, source.replace(identity + '\\n', '', 1))\n",
+          "new": "    def test_old_mixed_selection_or_lost_coverage_mutants_fail_pin(self):\n        path = '.github/workflows/journal-open-state-ui.yml'\n        source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_text()))))\n        mixed = source.replace('-only-testing:AteUITests/CanonicalUpgradeUITests', '-only-testing:AteTests/JournalReflectionEditTests \\\\\\n            -only-testing:AteUITests/CanonicalUpgradeUITests', 1)\n        with self.assertRaises(AssertionError): restore(path, mixed)\n        path = 'scripts/full-unit-required.txt'; source = restore_snapshot(path, restore_cook_stall_diag(path, restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_text()))))\n        for identity in contract()['required']:\n            with self.assertRaises(AssertionError): restore(path, source.replace(identity + '\\n', '', 1))\n"
+        }
+      ]
+    },
+    "scripts/tests/test_canonical_goals_property_wait.py": {
+      "parent_sha256": "fb5f3b2fc27e1ca9495adef3fd78378aa72fd733ab9fcb75f4a3877238a76daf",
+      "current_sha256": "713d950e05810c8b9364113a02df8dd84a0580fd51348bbdd782f71a9fb55ee7",
+      "fragments": [
+        {
+          "old": "\"\"\"Same-property, same-cap observation candidate. Not native qualification.\"\"\"\nfrom pathlib import Path\n",
+          "new": "from ocr_cpu_capture_deferred_emit_delta import restore as deferred\n\"\"\"Same-property, same-cap observation candidate. Not native qualification.\"\"\"\nfrom pathlib import Path\n"
+        },
+        {
+          "old": "    def test_exact_inverse_is_idempotent_and_rejects_unrelated_changes(self):\n        for path, entry in contract()['files'].items():\n            source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes()))\n            self.assertEqual(hashlib.sha256(source).hexdigest(), entry['current_sha256'])\n            old = restore(path, source)\n",
+          "new": "    def test_exact_inverse_is_idempotent_and_rejects_unrelated_changes(self):\n        for path, entry in contract()['files'].items():\n            source = restore_cook_stall_diag(path, restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_bytes())))\n            self.assertEqual(hashlib.sha256(source).hexdigest(), entry['current_sha256'])\n            old = restore(path, source)\n"
+        },
+        {
+          "old": "    def test_existing_workflows_native_cases_and_historical_json_pins_are_unchanged(self):\n        for path, digest in contract()['protected_sha256'].items():\n            self.assertEqual(hashlib.sha256(restore_cook_stall_diag(path, restore_prewarm_off_main(path, (ROOT / path).read_bytes()))).hexdigest(), digest, path)\n        self.assertEqual(contract()['expected_native_counts'], {'Journal': 27, 'AteTests': 1354})\n\n",
+          "new": "    def test_existing_workflows_native_cases_and_historical_json_pins_are_unchanged(self):\n        for path, digest in contract()['protected_sha256'].items():\n            self.assertEqual(hashlib.sha256(restore_cook_stall_diag(path, restore_prewarm_off_main(path, deferred(path,(ROOT / path).read_bytes())))).hexdigest(), digest, path)\n        self.assertEqual(contract()['expected_native_counts'], {'Journal': 27, 'AteTests': 1354})\n\n"
+        }
+      ]
+    }
+  }
+}

@@ -24,6 +24,7 @@ struct AteApp: App {
         PresentationReturnDiagnostic.startIfRequested()
         StartupLivenessDiagnostic.startIfRequested()
         SearchFocusDiagnostic.startIfRequested()
+        CookStallDiagnostics.startIfRequested()
         #endif
         if AppConfig.isUITesting {
             for k in ["ate.timerprefs.v1", "ate.cookSession.v1", CookCompletionOutbox.defaultsKey, CookReflectionOfferPolicy.defaultsKey, CookPlanStore.storageKey] { UserDefaults.standard.removeObject(forKey: k) }

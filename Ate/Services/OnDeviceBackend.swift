@@ -571,15 +571,38 @@ final class OnDeviceBackend: BackendService {
     /// Sessions kept per recipe id so Ask Ate ("Make this vegan") revises the card in the SAME conversation.
     @available(iOS 26.0, *) @MainActor private static var sessions: [String: LanguageModelSession] = [:]
     @available(iOS 26.0, *) @MainActor private static var warm: LanguageModelSession?
+    /// Single-flight marker for the warm-up load below.
+    @available(iOS 26.0, *) @MainActor private static var warming = false
+    /// Test seam: the blocking warm-up load (session creation + model prewarm). prewarm() runs it
+    /// OFF the main actor; only publishing the finished session touches the main actor.
+    @available(iOS 26.0, *) @MainActor static var warmSessionLoad: @Sendable () async -> LanguageModelSession = {
+        let s = makeSession(tools: [RegionalDishTool()], input: .prompt)
+        s.prewarm()
+        return s
+    }
+    /// Test seam: the availability gate, so scheduling tests need no real model.
+    @MainActor static var prewarmIsAvailable: () -> Bool = { isModelAvailable }
+    /// Test-only view/reset for the warm-up state; production paths use `warm`/`warming` directly.
+    @available(iOS 26.0, *) @MainActor static var prewarmSessionIsReady: Bool { warm != nil }
+    /// The scheduled warm-up task, exposed so tests can join it before asserting or resetting.
+    @available(iOS 26.0, *) @MainActor private(set) static var warmTask: Task<Void, Never>?
+    @available(iOS 26.0, *) @MainActor static func resetPrewarmForTesting() { warm = nil; warming = false; warmTask = nil }
     #endif
 
     /// Called when the Add recipe sheet opens: loads the model + prompt-instructions prefix ahead of the tap.
+    /// The load can block for seconds, so it must not hold the main actor: on CI run 46302636885 the main
+    /// actor was occupied 75.0-89.5s while the Add recipe sheet was open, and this load is the leading
+    /// hypothesis (unverified: no stack attribution exists, and the fast later generation does not prove
+    /// a warmed session was used). Only publishing the session touches the main actor.
     @MainActor static func prewarm() {
         #if canImport(FoundationModels)
-        if #available(iOS 26.0, *), isModelAvailable, warm == nil {
-            let s = makeSession(tools: [RegionalDishTool()], input: .prompt)
-            s.prewarm()
-            warm = s
+        if #available(iOS 26.0, *), prewarmIsAvailable(), warm == nil, !warming {
+            warming = true
+            warmTask = Task {
+                let s = await warmSessionLoad()
+                warm = s
+                warming = false
+            }
         }
         #endif
     }
@@ -905,6 +928,9 @@ final class OnDeviceBackend: BackendService {
                         #endif
                         diagnostic?.mark(.ocrCompleted)
                         finish(.success(lines.joined(separator: "\n")))
+                        #if DEBUG
+                        cpuCapture?.flush()
+                        #endif
                     } catch {
                         #if DEBUG
                         cpuCapture?.mark("perform-error")
@@ -912,6 +938,9 @@ final class OnDeviceBackend: BackendService {
                         diagnostic?.mark(.performFailed)
                         diagnostic?.mark(.ocrFailed)
                         finish(.failure(error))
+                        #if DEBUG
+                        cpuCapture?.flush()
+                        #endif
                     }
                 }
             }
@@ -1181,21 +1210,54 @@ struct PhotoImportDiagnostics: Sendable {
 extension PhotoImportDiagnostics {
     /// Two actual OCR unit fixtures opt in via their already-supplied diagnostic.
     /// Per-worker six-point maximum, no polling or synchronization/timeout decision.
+    /// Rows are captured eagerly in mark and emitted only by flush after the caller
+    /// is resumed, so a blocked or frozen log pipeline cannot stretch the measured leg.
     func cpuCapture() -> OCRCPUPhaseCapture { OCRCPUPhaseCapture(trace: id) }
 }
 
-struct OCRCPUPhaseCapture {
+final class OCRCPUPhaseCapture: @unchecked Sendable {
+    struct Row: Equatable {
+        let phase: String
+        let wall: TimeInterval
+        let cpu: Double
+        let activeCPUs: Int
+        let thermal: Int
+        let uptime: TimeInterval
+    }
     let trace: String
     private let started = ProcessInfo.processInfo.systemUptime
     private let startedCPU = clock()
+    private let lock = NSLock()
+    private(set) var rows: [Row] = []
+    private(set) var emittedRowCount = 0
     private static let logger = Logger(subsystem: "com.melusik.ate", category: "photo-import-cpu")
+    init(trace: String) { self.trace = trace }
+    /// Captures values eagerly and never logs: nothing in the measured worker leg
+    /// can block on the unified-log pipeline.
     func mark(_ phase: String) {
-        let wall = ProcessInfo.processInfo.systemUptime - started
-        let cpu = Double(clock() - startedCPU) / Double(CLOCKS_PER_SEC)
         let info = ProcessInfo.processInfo
-        // CPU is THIS PROCESS aggregate, not Vision service or host CPU. Ratios
-        // are diagnostic only, never proof of contention or an optimization verdict.
-        Self.logger.notice("trace=\(trace, privacy: .public) phase=\(phase, privacy: .public) wall_s=\(wall, privacy: .public) process_cpu_s=\(cpu, privacy: .public) active_cpus=\(info.activeProcessorCount, privacy: .public) thermal=\(info.thermalState.rawValue, privacy: .public) uptime=\(info.systemUptime, privacy: .public)")
+        let row = Row(phase: phase,
+                      wall: info.systemUptime - started,
+                      cpu: Double(clock() - startedCPU) / Double(CLOCKS_PER_SEC),
+                      activeCPUs: info.activeProcessorCount,
+                      thermal: info.thermalState.rawValue,
+                      uptime: info.systemUptime)
+        lock.lock()
+        rows.append(row)
+        lock.unlock()
+    }
+    /// Emits every captured row in order after the caller has been resumed.
+    /// CPU is THIS PROCESS aggregate, not Vision service or host CPU. Ratios
+    /// are diagnostic only, never proof of contention or an optimization verdict.
+    func flush() {
+        lock.lock()
+        let pending = rows
+        rows = []
+        emittedRowCount += pending.count
+        lock.unlock()
+        for row in pending {
+            Self.logger.notice("trace=\(self.trace, privacy: .public) phase=\(row.phase, privacy: .public) wall_s=\(row.wall, privacy: .public) process_cpu_s=\(row.cpu, privacy: .public) active_cpus=\(row.activeCPUs, privacy: .public) thermal=\(row.thermal, privacy: .public) uptime=\(row.uptime, privacy: .public)")
+        }
     }
 }
 #endif

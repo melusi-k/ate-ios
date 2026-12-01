@@ -78,6 +78,17 @@ final class AteUITests: XCTestCase {
         add(a)
     }
 
+    /// Drains the app-side cook-stall diagnostics file (written only under
+    /// -qaAccountJourneyAnimationDiagnostic with -qaCookStallDiagnosticsPath) into
+    /// the xcodebuild log, the channel this job already retains. No accessibility
+    /// query and no assertions: one bounded local file read, so the drain can
+    /// neither hang nor fail a test whose app never wrote the file.
+    private func drainCookStallDiagnostics(from path: String) {
+        guard let data = FileManager.default.contents(atPath: path),
+              let text = String(data: data, encoding: .utf8), !text.isEmpty else { return }
+        for row in text.split(separator: "\n") { print("QA-DIAG \(row)") }
+    }
+
     func any(_ id: String) -> XCUIElement { app.descendants(matching: .any)[id] }
     func text(_ s: String) -> XCUIElement {
         app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", s)).firstMatch
@@ -285,8 +296,10 @@ final class AteUITests: XCTestCase {
         let receipt = NamedRedReceipt(self, "cook-completion-history")
         captureAddTitleQuery = true
         defer { captureAddTitleQuery = false }
+        let stallDiagPath = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("cook-stall-diag-\(UUID().uuidString).txt").path
+        defer { drainCookStallDiagnostics(from: stallDiagPath) }
         receipt.step("launch-original-account-diagnostics", pixels: true) {
-            launch(["-qaAccountJourneyAnimationDiagnostic", "-qaAddTitleQueryDiagnostic"])
+            launch(["-qaAccountJourneyAnimationDiagnostic", "-qaAddTitleQueryDiagnostic", "-qaCookStallDiagnosticsPath", stallDiagPath])
         }
         receipt.step("assert-launched-foreground") { XCTAssertEqual(app.state, .runningForeground) }
         receipt.step("open-saved-recipe-collection", pixels: true) { openLibraryCollection() }
@@ -330,7 +343,11 @@ final class AteUITests: XCTestCase {
         wait(app.navigationBars["Cooked that day"], 5)
         XCTAssertFalse(app.staticTexts["Nothing recorded for this day."].exists,
                        "The completed recipe should appear in the selected day's history")
-        let recordedRecipe = app.descendants(matching: .any).matching(
+        // In-library rows in the Cooked-that-day sheet are Buttons (CookingTrackerView),
+        // so a typed query resolves in the AX server. The previous descendants(.any) +
+        // BEGINSWITH scan took 16.2s for one label read (run 46123536284, job
+        // 140913022733) and pushed the test past its execution-time allowance.
+        let recordedRecipe = app.buttons.matching(
             NSPredicate(format: "identifier BEGINSWITH %@", "tracker.recipe.")
         ).firstMatch
         receipt.step("assert-recorded-recipe", pixels: true) { wait(recordedRecipe, 5) }

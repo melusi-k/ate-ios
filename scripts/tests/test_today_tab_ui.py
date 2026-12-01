@@ -4,13 +4,15 @@ import hashlib,json,unittest
 from today_tab_ui_delta import restore
 from cookplan_cancel_journey_delta import restore as restore_cancel_journey
 from journal_delete_current_query_delta import restore as restore_current_query
+from cook_recorded_recipe_query_delta import restore as restore_recorded_recipe
+from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 ROOT=Path(__file__).resolve().parents[2]
 
 class TodayTabUIDeltaTests(unittest.TestCase):
  def test_exact_inverse_and_missing_duplicate_or_unrelated_mutants_fail_closed(self):
   contracts=json.loads((ROOT/'scripts/tests/today_tab_ui_inverse.json').read_text())
   for path,c in contracts.items():
-   s=(ROOT/path).read_text()
+   s=restore_recorded_recipe(path,restore_cook_stall_diag(path,(ROOT/path).read_text()))
    self.assertEqual(hashlib.sha256(restore(path,s).encode()).hexdigest(),c['parent_sha'],path)
    # Each fragment is mutant-tested at the stage where it is live: fragments
    # carried from an earlier layer step exist only after newer fragments are

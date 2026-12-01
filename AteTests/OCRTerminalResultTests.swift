@@ -165,3 +165,22 @@ final class OCRTerminalResultTests: XCTestCase {
     }
 
 }
+
+#if DEBUG
+final class OCRCPUPhaseCaptureTests: XCTestCase {
+    func testMarksCaptureEagerlyAndFlushEmitsInOrderOnce() {
+        let capture = OCRCPUPhaseCapture(trace: "test-trace")
+        capture.mark("request-create-enter")
+        capture.mark("request-configured")
+        XCTAssertEqual(capture.rows.map(\.phase), ["request-create-enter", "request-configured"])
+        XCTAssertLessThanOrEqual(capture.rows[0].wall, capture.rows[1].wall)
+        XCTAssertEqual(capture.rows[0].activeCPUs, ProcessInfo.processInfo.activeProcessorCount)
+        XCTAssertEqual(capture.emittedRowCount, 0, "mark must capture eagerly and emit nothing")
+        capture.flush()
+        XCTAssertEqual(capture.emittedRowCount, 2)
+        XCTAssertTrue(capture.rows.isEmpty)
+        capture.flush()
+        XCTAssertEqual(capture.emittedRowCount, 2, "a flush with no new marks emits nothing")
+    }
+}
+#endif

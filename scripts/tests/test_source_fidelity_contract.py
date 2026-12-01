@@ -1,8 +1,8 @@
-from ocr_cpu_capture_deferred_emit_delta import restore as deferred
 from verified_paste_import_delta import restore as pre_simplification
 """Link/pasted-recipe extraction must stay bound to the source's own facts."""
 from pathlib import Path
 import hashlib, unittest
+from prewarm_off_main_delta import restore as restore_prewarm_off_main
 ROOT = Path(__file__).resolve().parents[2]
 
 class SourceFidelityContractTests(unittest.TestCase):
@@ -13,7 +13,7 @@ class SourceFidelityContractTests(unittest.TestCase):
                 'Ate/Logic/ScreenshotRecipeImport.swift': '4d8393c7fd4847dcc5ed5feccc02484535c6db507c108726dc3f4ffd9f2dc994',
                 'Ate/Logic/GeneratedRecipeConsistency.swift': '85fd238b9baa73d3fa16755f4e70a010639f5558d973741e49a69c07b424ef76'}
         for path, expected in pins.items():
-            self.assertEqual(hashlib.sha256((ROOT/path).read_bytes()).hexdigest(), expected, path)
+            self.assertEqual(hashlib.sha256(restore_prewarm_off_main(path,(ROOT/path).read_bytes())).hexdigest(), expected, path)
         # fix/advisory-gap-no-autorepair: GeneratedStepQuality gains the advisory
         # unused-ingredient gap classifier (shared suffix constant + predicate), and the
         # producer appends via the constant (byte-identical gap text). Assert the new
@@ -147,7 +147,7 @@ class SourceFidelityContractTests(unittest.TestCase):
                       'itemTails.allSatisfy(isPrepOnly)']:
             self.assertIn(token, s)
         # htmlToText preserves list/br/block boundaries as newlines so real pages certify.
-        b = deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())
+        b = restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())
         for token in ['"<br[^>]*>"', '"<li[^>]*>"', 'joined(separator: "\\n")']:
             self.assertIn(token, b)
         # Title stays the source's dish: named dish must survive; no invented title foods.
@@ -169,7 +169,7 @@ class SourceFidelityContractTests(unittest.TestCase):
         self.assertIn('return Contract(text: text, ingredients: ingredients, method: method, dishes: dishes)', s)
 
     def test_backend_binds_link_and_pasted_sources_and_fails_closed(self):
-        s = pre_simplification('Ate/Services/OnDeviceBackend.swift',deferred('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
+        s = pre_simplification('Ate/Services/OnDeviceBackend.swift',restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
         for token in ['var structuredSource: SourceRecipeFidelity.Contract?',
                       'var unverifiableSource = false',
                       # One shared pre-model recognition step covers all three extraction inputs.

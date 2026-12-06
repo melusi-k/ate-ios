@@ -4,12 +4,13 @@ import hashlib
 import json
 import unittest
 from journal_delete_zero_nodes_delta import restore
+from journal_entry_typed_query_delta import restore as restore_typed_entry
 ROOT = Path(__file__).resolve().parents[2]
 
 class ZeroDetailNodesTests(unittest.TestCase):
     def test_exact_inverse_and_absence_contract(self):
         c = json.loads((ROOT / 'scripts/tests/journal_delete_zero_nodes_inverse.json').read_text())
-        source = (ROOT / c['path']).read_text()
+        source = restore_typed_entry(c['path'], (ROOT / c['path']).read_text())
         self.assertEqual(hashlib.sha256(restore(c['path'], source).encode()).hexdigest(), c['parent_sha256'])
         self.assertIn('app.descendants(matching: .any).matching(identifier: "journal.detail.text")', c['new'])
         self.assertIn('detailNodes.count == 0', c['new'])

@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 from cook_stall_diagnostics_delta import FRAGMENTS, MULTI, REMOVALS, PINS, PREWARM_UNWRAP, TYPED_QUERY_UNWRAP, restore, unwrap_prewarm, unwrap_typed
 from canonical_goals_property_wait_delta import contract as canonical_contract
+from cookplan_cancel_dismiss_delta import restore as restore_dismiss
 ROOT = Path(__file__).resolve().parents[2]
 DIAG = 'Ate/App/CookStallDiagnostics.swift'
 UITEST = 'AteUITests/AteUITests.swift'
@@ -47,32 +48,32 @@ class CookStallDiagnosticsGuard(unittest.TestCase):
     def test_fragments_present_exactly_and_reversible(self):
         # The merged tree nests the newer prewarm era innermost; this era's
         # fragments are checked against the tree with that era unwrapped.
-        # Three eras: journal-typed-query (newest) wraps innermost, then prewarm.
+        # Four eras: cookplan-dismiss (newest) wraps innermost, then journal-typed-query, then prewarm.
         for path, triples in TYPED_QUERY_UNWRAP.items():
-            raw = (ROOT / path).read_text()
+            raw = restore_dismiss(path, (ROOT / path).read_text())
             for nested, unwrapped, n in triples:
                 self.assertEqual(raw.count(nested), n, (path, nested[:60]))
         for path, triples in PREWARM_UNWRAP.items():
-            raw = unwrap_typed(path, (ROOT / path).read_text())
+            raw = unwrap_typed(path, restore_dismiss(path, (ROOT / path).read_text()))
             for nested, unwrapped, n in triples:
                 self.assertEqual(raw.count(nested), n, (path, nested[:60]))
         for path, pairs in FRAGMENTS.items():
-            text = unwrap_prewarm(path, unwrap_typed(path, (ROOT / path).read_text()))
+            text = unwrap_prewarm(path, unwrap_typed(path, restore_dismiss(path, (ROOT / path).read_text())))
             for old, new in pairs:
                 self.assertEqual(text.count(new), 1, (path, new[:60]))
                 self.assertNotIn(old, text.replace(new, '', 1), (path, old[:60]))
         for path, triples in MULTI.items():
-            text = unwrap_prewarm(path, unwrap_typed(path, (ROOT / path).read_text()))
+            text = unwrap_prewarm(path, unwrap_typed(path, restore_dismiss(path, (ROOT / path).read_text())))
             for old, new, n in triples:
                 self.assertEqual(text.count(new), n, (path, new[:60]))
         for path, added_list in REMOVALS.items():
-            text = (ROOT / path).read_text()
+            text = restore_dismiss(path, (ROOT / path).read_text())
             for added in added_list:
                 self.assertEqual(text.count(added), 1, (path, added[:60]))
 
     def test_whole_file_pins_and_exact_base_inverse(self):
         for path, pin in PINS.items():
-            live = (ROOT / path).read_bytes()
+            live = restore_dismiss(path, (ROOT / path).read_bytes())
             self.assertEqual(hashlib.sha256(live).hexdigest(), pin['current_sha256'], path)
             parent = restore(path, live)
             self.assertEqual(hashlib.sha256(parent).hexdigest(), pin['parent_sha256'], path)
@@ -80,7 +81,7 @@ class CookStallDiagnosticsGuard(unittest.TestCase):
 
     def test_unrelated_mutants_fail_closed(self):
         for path, pin in PINS.items():
-            live = (ROOT / path).read_bytes()
+            live = restore_dismiss(path, (ROOT / path).read_bytes())
             mutant = live + b'\n# unrelated mutation\n' if path.endswith('.py') else live + b'\n// unrelated mutation\n'
             self.assertNotEqual(hashlib.sha256(restore(path, mutant)).hexdigest(), pin['parent_sha256'], path)
             text_mutant = live.replace(b'\n', b'\n\n', 1)

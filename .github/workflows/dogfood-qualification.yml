@@ -28,6 +28,21 @@ jobs:
     timeout-minutes: 60
     env:
       SCHEME: Ate
+      # The exact twelve qualification selectors, defined once so the build step and
+      # the journeys step cannot drift apart. Each name appears once in this file.
+      CRITICAL_FLOW_ONLY_TESTING: |
+        -only-testing:AteUITests/KeyFlowsQATests/testQA1_AddFromURL_JSONLD
+        -only-testing:AteUITests/KeyFlowsQATests/testQA1_AddFromURL_InstagramCaption
+        -only-testing:AteUITests/KeyFlowsQATests/testQA1_AddFromURL_HiddenCaptionFallback
+        -only-testing:AteUITests/KeyFlowsQATests/testQA2_AddFromPhoto
+        -only-testing:AteUITests/KeyFlowsQATests/testQA3_GenerateAndEdit
+        -only-testing:AteUITests/KeyFlowsQATests/testQA4_Save
+        -only-testing:AteUITests/KeyFlowsQATests/testQA5_Share
+        -only-testing:AteUITests/KeyFlowsQATests/testQA6_OpenShared
+        -only-testing:AteUITests/KeyFlowsQATests/testQA8_Timers
+        -only-testing:AteUITests/AteUITests/test28_GroupSortAndMenus
+        -only-testing:AteUITests/AteUITests/test29_ReorderMyOrder
+        -only-testing:AteUITests/AteUITests/test29b_ReorderMyOrderActions
     steps:
       - uses: actions/checkout@v7
         with:
@@ -84,6 +99,28 @@ jobs:
           xcrun simctl boot "$SIM_ID" || true
           xcrun simctl bootstatus "$SIM_ID" -b
 
+      # The cold build used to run inside the thirty-minute flows step, so a cold
+      # DerivedData restore spent the journey budget and the step timed out before any
+      # test could fail. Build here, on its own budget, and run the journeys against it.
+      # No budget is raised: the job stays at sixty minutes and the flows step at thirty.
+      - name: Build app and UI tests for the critical flows
+        id: build_for_testing
+        timeout-minutes: 20
+        run: |
+          set -o pipefail
+          SIM_ID="${{ steps.select_simulator.outputs.id }}"
+          xcrun simctl boot "$SIM_ID" || true
+          xcrun simctl bootstatus "$SIM_ID" -b
+          selectors=$(printf '%s\n' $CRITICAL_FLOW_ONLY_TESTING | grep -c '^-only-testing:')
+          if [ "$selectors" -ne 12 ]; then
+            echo "::error::critical flow selector list must name exactly twelve -only-testing entries; got $selectors"
+            exit 1
+          fi
+          xcodebuild build-for-testing -project Ate.xcodeproj -scheme "$SCHEME" -destination "id=$SIM_ID" \
+            $CRITICAL_FLOW_ONLY_TESTING \
+            CODE_SIGNING_ALLOWED=NO > dogfood-build-for-testing.log 2>&1 || { grep -n -B 8 -A 12 -E "error:|Testing failed|Fatal error" dogfood-build-for-testing.log || true; tail -100 dogfood-build-for-testing.log; exit 1; }
+          grep -E "TEST BUILD SUCCEEDED|Build Succeeded" dogfood-build-for-testing.log | tail -5
+
       # Full AteTests executes once in Compile/build-nutrition on the exact head.
       # This workflow qualifies critical flows only, not the removed unit execution.
       - name: Required critical flows and Library popup journeys
@@ -94,22 +131,12 @@ jobs:
           SIM_ID="${{ steps.select_simulator.outputs.id }}"
           xcrun simctl boot "$SIM_ID" || true
           xcrun simctl bootstatus "$SIM_ID" -b
-          # QA1 flow = the exact three cases below; keep in sync with QA1_REQUIRED_CASES
-          # in scripts/qa-summary.py and scripts/release/readiness.py.
+          # QA1 flow = the exact three QA1 cases in the job's CRITICAL_FLOW_ONLY_TESTING;
+          # keep in sync with QA1_REQUIRED_CASES in scripts/qa-summary.py and
+          # scripts/release/readiness.py.
           python3 scripts/group28_idle_samples.py --log dogfood-critical-flows.log --simulator "$SIM_ID" --output dogfood-idle-samples -- \
-          xcodebuild test -project Ate.xcodeproj -scheme "$SCHEME" -destination "id=$SIM_ID" \
-            -only-testing:AteUITests/KeyFlowsQATests/testQA1_AddFromURL_JSONLD \
-            -only-testing:AteUITests/KeyFlowsQATests/testQA1_AddFromURL_InstagramCaption \
-            -only-testing:AteUITests/KeyFlowsQATests/testQA1_AddFromURL_HiddenCaptionFallback \
-            -only-testing:AteUITests/KeyFlowsQATests/testQA2_AddFromPhoto \
-            -only-testing:AteUITests/KeyFlowsQATests/testQA3_GenerateAndEdit \
-            -only-testing:AteUITests/KeyFlowsQATests/testQA4_Save \
-            -only-testing:AteUITests/KeyFlowsQATests/testQA5_Share \
-            -only-testing:AteUITests/KeyFlowsQATests/testQA6_OpenShared \
-            -only-testing:AteUITests/KeyFlowsQATests/testQA8_Timers \
-            -only-testing:AteUITests/AteUITests/test28_GroupSortAndMenus \
-            -only-testing:AteUITests/AteUITests/test29_ReorderMyOrder \
-            -only-testing:AteUITests/AteUITests/test29b_ReorderMyOrderActions \
+          xcodebuild test-without-building -project Ate.xcodeproj -scheme "$SCHEME" -destination "id=$SIM_ID" \
+            $CRITICAL_FLOW_ONLY_TESTING \
             -resultBundlePath build/DogfoodCriticalFlows.xcresult \
             -parallel-testing-enabled NO -test-timeouts-enabled YES \
             -default-test-execution-time-allowance 240 -maximum-test-execution-time-allowance 480 \
@@ -174,6 +201,7 @@ jobs:
       - name: Summarize qualification and quarantine honestly
         if: always()
         env:
+          BUILD_FOR_TESTING_OUTCOME: ${{ steps.build_for_testing.outcome }}
           CRITICAL_FLOWS_OUTCOME: ${{ steps.critical_flows.outcome }}
           SYNC_QUARANTINE_OUTCOME: ${{ steps.sync_quarantine.outcome }}
         run: |
@@ -182,6 +210,7 @@ jobs:
             echo
             echo "- Commit: \`$(git rev-parse HEAD)\`."
             echo '- Unit tests: NOT RUN HERE. Required separately by Compile/build-nutrition on the exact candidate head.'
+            printf '%s\n' "- Build for testing (cold build, own twenty-minute budget): ${BUILD_FOR_TESTING_OUTCOME:-not run}."
             printf '%s\n' "- Critical flows and Library popup journeys: ${CRITICAL_FLOWS_OUTCOME:-unknown}."
             echo '- Required here: seven non-quarantined critical flows plus named Library group/sort/menu and reorder journeys. The full unit suite remains required by Compile.'
             echo '- Settings/account-sync (`testQA7_SyncAccount`, issue #76): **QUARANTINED / NOT A QUALIFICATION PASS**.'
@@ -195,6 +224,7 @@ jobs:
         with:
           name: dogfood-qualification-${{ github.run_number }}
           path: |
+            dogfood-build-for-testing.log
             dogfood-critical-flows.log
             dogfood-idle-samples
             dogfood-startup-liveness

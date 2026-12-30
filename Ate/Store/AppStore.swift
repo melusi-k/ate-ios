@@ -609,8 +609,7 @@ final class AppStore {
     let auth: AuthService?
     let sync: SyncService?
     private var meta = SyncMeta()
-    /// One retry after a 40001, then stop visibly. Cleared only when a push succeeds.
-    private var staleGenerationRetried = false
+
     private var recipeSnapshot: [String: RecipeCard] = [:]
     private var shopSnapshot: [String: ShoppingItem] = [:]
     private var syncTask: Task<Void, Never>?
@@ -1414,11 +1413,34 @@ final class AppStore {
             guard syncOwnerStillCurrent() else {
                 syncState = .failed(Self.syncInterruptedMessage); return
             }
-            // The generation belongs to the account that produced it. Persist it only while
-            // this record still describes that account; the push below cannot run without it.
+            // Compare BEFORE adopting. An advance over a generation this device already held
+            // means the account was cleared elsewhere, and stale local bytes must never be
+            // stamped with the fresh generation: that would re-upload the whole pre-reset
+            // library and undo the clear. The merge and the push are refused instead.
             if meta.userID == s.userID {
-                meta.cloudGeneration = snapshot.generation
-                saveDefaults(meta, key: "ate.sync.v1")
+                let held = meta.cloudGeneration.map {
+                    AccountGenerationPolicy.Receipt(ownerID: s.userID, generation: $0)
+                }
+                let decision = AccountGenerationPolicy.decide(
+                    receipt: held, ownerID: s.userID, remoteGeneration: snapshot.generation,
+                    allPersonalLocalStateVerifiedEmpty: recipes.isEmpty && shopping.isEmpty)
+                switch decision {
+                case .mergeCurrentGeneration, .adoptForVerifiedEmptyLocalState:
+                    try performOrdinaryWriteThrowing {
+                        meta.cloudGeneration = snapshot.generation
+                        saveDefaults(meta, key: "ate.sync.v1")
+                    }
+                case .remoteResetNeedsLocalErase, .refuseInvalidOrRegressedGeneration:
+                    throw SyncError.remoteResetNeedsLocalErase
+                case .legacyLocalStateNeedsReconciliation, .ownerChangeNeedsReconciliation:
+                    // First contact: this device holds no receipt, so it has no basis to call
+                    // anything a reset. Adopting here is what makes an upgrade with an existing
+                    // library sync at all; the reset signal only exists against a held receipt.
+                    try performOrdinaryWriteThrowing {
+                        meta.cloudGeneration = snapshot.generation
+                        saveDefaults(meta, key: "ate.sync.v1")
+                    }
+                }
             }
             // Validate the complete receipt before account cleanup, merge, stamps
             // or local persistence. A bad remote row must not erase a good copy.
@@ -1500,7 +1522,6 @@ final class AppStore {
                 return
             }
             try await sync.push(out, generation: generation, session: s)
-            staleGenerationRetried = false
             // The push landed on the server; only the local completion publish is abandoned
             // when the session or epoch moved during it.
             guard syncOwnerStillCurrent() else {
@@ -1519,23 +1540,15 @@ final class AppStore {
             } else {
                 syncState = .unavailable(SyncError.tableMissing.errorDescription ?? "")
             }
-        } catch SyncError.staleGeneration {
+        } catch SyncError.staleGeneration, SyncError.remoteResetNeedsLocalErase {
             guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
-            // The account's data was cleared elsewhere. Drop the stale generation and take
-            // exactly one fresh snapshot, then try again. A second 40001 stops visibly
-            // instead of looping: retrying a write the server has already fenced is pointless.
-            if !staleGenerationRetried {
-                staleGenerationRetried = true
-                meta.cloudGeneration = nil
-                saveDefaults(meta, key: "ate.sync.v1")
-                syncRequestedWhileBusy = true
-                syncState = .syncing
-                return
-            }
-            let message = SyncError.staleGeneration.errorDescription ?? Self.syncInterruptedMessage
+            // Fenced by a reset, either at the write (40001) or by the snapshot's own
+            // generation. Retrying at a fresh generation is exactly how a clear-all gets
+            // undone, so this stops and says so. The next launch loads the cleared account.
+            let message = SyncError.remoteResetNeedsLocalErase.errorDescription ?? Self.syncInterruptedMessage
             syncState = .failed(message)
-            show(message, error: true, seconds: 5)
-            BetaQA.shared.syncFailed("stale generation")
+            show(message, error: true, seconds: 6)
+            BetaQA.shared.syncFailed("account data was cleared elsewhere")
         } catch SyncError.contractMismatch(let detail) {
             guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
             // The server no longer accepts this write path. That is a version problem, not a

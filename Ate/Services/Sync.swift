@@ -96,8 +96,12 @@ enum SyncError: LocalizedError, Equatable {
     case staleGeneration
     /// The account was cleared on another device and this one still holds the pre-reset
     /// library. Pushing it at the new generation would undo the clear, so the push is
-    /// refused until the local erase is confirmed. This is a state, not a transport error.
+    /// refused until the user decides what to do with the local copy. This is a state, not a
+    /// transport error, and it needs a route out that actually changes something.
     case remoteResetNeedsLocalErase
+    /// The response was lost or unreadable, so the server may or may not have committed.
+    /// Distinct from an HTTP failure: "HTTP 0" would tell the user nothing true.
+    case outcomeUnverified(String)
     /// The server does not have this RPC at all (PGRST202 / 404): a version mismatch, not a
     /// session problem. 42501 is deliberately NOT folded in here, because in this contract
     /// it also means "Authentication required", and that must stay on the unauthorized path.
@@ -109,7 +113,8 @@ enum SyncError: LocalizedError, Equatable {
         case .tableMissing: return "Cloud sync isn't set up on the server yet (user_recipes table missing)."
         case .unauthorized: return "Your session expired. Sign in again."
         case .staleGeneration: return "Your account data was cleared on another device. Latest pulled."
-        case .remoteResetNeedsLocalErase: return "Your account was cleared on another device. This iPhone still holds the old copy, so nothing was uploaded. Reopen Ate to load the cleared account."
+        case .remoteResetNeedsLocalErase: return "Your account was cleared on another device. This iPhone still holds a copy that can no longer sync. Open Account & sync to export it or replace it with the cleared account."
+        case .outcomeUnverified(let d): return "The result couldn't be confirmed" + (d.isEmpty ? "." : ": \(d)")
         case .contractMismatch(let d): return "Ate needs an update before it can sync" + (d.map { " (\($0))" } ?? "") + "."
         case .http(let c, let detail): return "HTTP \(c)" + (detail.map { " — \($0)" } ?? "")
         }
@@ -123,7 +128,8 @@ enum SyncError: LocalizedError, Equatable {
         case .unauthorized: self = .unauthorized
         case .contractMissing: self = .contractMismatch(nil)
         case .invalidRequest(let d): self = .http(422, d)
-        case .outcomeUnverified(let d): self = .http(0, d)
+        case .outcomeUnverified(let d): self = .outcomeUnverified(d)
+        case .http(42501, _), .http(401, _), .http(403, _): self = .unauthorized
         case .http(let c, let d): self = .http(c, d)
         }
     }

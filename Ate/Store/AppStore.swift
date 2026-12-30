@@ -609,6 +609,9 @@ final class AppStore {
     let auth: AuthService?
     let sync: SyncService?
     private var meta = SyncMeta()
+    /// The account was cleared elsewhere and this device still holds a copy that cannot sync.
+    /// Set from the sync path; cleared when the user resolves it or a sync succeeds.
+    var accountClearedElsewhere = false
 
     private var recipeSnapshot: [String: RecipeCard] = [:]
     private var shopSnapshot: [String: ShoppingItem] = [:]
@@ -1427,7 +1430,7 @@ final class AppStore {
                     allPersonalLocalStateVerifiedEmpty: recipes.isEmpty && shopping.isEmpty)
                 switch decision {
                 case .mergeCurrentGeneration, .adoptForVerifiedEmptyLocalState,
-                     .legacyLocalStateNeedsReconciliation, .ownerChangeNeedsReconciliation:
+                     .legacyLocalStateNeedsReconciliation:
                     // Adopt, but do not persist yet: the generation is written with the rest of
                     // the metadata only once the merge publishes, so a sync that fails after
                     // this point leaves the stored receipt exactly as it was. A device holding
@@ -1435,6 +1438,12 @@ final class AppStore {
                     // with an existing library sync at all.
                     adoptedGeneration = snapshot.generation
                 case .remoteResetNeedsLocalErase, .refuseInvalidOrRegressedGeneration:
+                    throw SyncError.remoteResetNeedsLocalErase
+                case .legacyLocalStateNeedsReconciliation where snapshot.generation > 0
+                        && snapshot.rows.isEmpty && !(recipes.isEmpty && shopping.isEmpty):
+                    // Only clear_account_data increments the generation, so a non-zero
+                    // generation with an empty remote and a library here and no receipt is a
+                    // post-reset upgrade, not first contact. Uploading it would undo the clear.
                     throw SyncError.remoteResetNeedsLocalErase
                 }
             }
@@ -1534,6 +1543,7 @@ final class AppStore {
             // server-side conflict. Reconcile once more when we submitted rows.
             if reconcileShoppingPush && out.contains(where: { $0.kind == "shopping" }) { needsShoppingReconciliation = true }
             syncState = .synced(Date())
+            accountClearedElsewhere = false
             BetaQA.shared.syncSucceeded(pushed: out.count)
         } catch SyncError.tableMissing {
             guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
@@ -1549,7 +1559,7 @@ final class AppStore {
             // undone, so this stops and says so. The next launch loads the cleared account.
             let message = SyncError.remoteResetNeedsLocalErase.errorDescription ?? Self.syncInterruptedMessage
             syncState = .failed(message)
-            show(message, error: true, seconds: 6)
+            accountClearedElsewhere = true
             BetaQA.shared.syncFailed("account data was cleared elsewhere")
         } catch SyncError.contractMismatch(let detail) {
             guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
@@ -1793,6 +1803,22 @@ final class AppStore {
 
     // Internal (not private) for AppStore+JournalAccountActions.
     @discardableResult
+    /// A copy of what is on this iPhone, so the user can keep it before the local library is
+    /// replaced by the cleared account.
+    func exportLocalCopy() -> URL? {
+        StoreRecovery.exportRecovered(recipes)
+    }
+
+    /// The confirmed destructive exit from a remote clear. It is never automatic: the user is
+    /// told what happened, offered the export, and then chooses. Wiping resets the sync
+    /// metadata, so the next sync adopts the cleared account instead of refusing again.
+    func loadClearedAccount() {
+        guard wipeLocalData() else { return }
+        accountClearedElsewhere = false
+        syncState = .syncing
+        Task { await syncNow() }
+    }
+
     func wipeLocalData() -> Bool {
         performOrdinaryWrite(Self.ordinaryWriteFailureMessage) {
             InsightLifecycleStore.clearAll()

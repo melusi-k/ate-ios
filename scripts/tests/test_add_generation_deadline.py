@@ -6,13 +6,14 @@ import hashlib,json,re,unittest
 from add_generation_deadline_delta import restore
 from add_prompt_source_delta import restore as source_required
 from verified_paste_import_delta import restore as paste_parent
+from prewarm_off_main_delta import restore as restore_prewarm_off_main
 ROOT=Path(__file__).resolve().parents[2]
 
 class AddGenerationDeadlineSourceTests(unittest.TestCase):
     def test_exact_inverse_and_missing_duplicate_unrelated_mutants(self):
         fixture=json.loads((ROOT/'scripts/tests/add_generation_deadline_inverse.json').read_text())
         for path, contract in fixture.items():
-            source=source_required(path,paste_parent(path,(ROOT/path).read_text()))
+            source=source_required(path,paste_parent(path,restore_prewarm_off_main(path,(ROOT/path).read_text())))
             self.assertEqual(hashlib.sha256(restore(path,source).encode()).hexdigest(),contract['parent_sha'])
             for f in contract['fragments']:
                 for mutant in [source.replace(f['new'],'',1),source+f['new'],source+'// unrelated delta\n']:
@@ -61,7 +62,7 @@ class AddGenerationDeadlineSourceTests(unittest.TestCase):
         self.assertNotIn('TelemetryClient',local)
         self.assertIn('persistLocked()',local)
         self.assertIn('Self.maximumEntries',local)
-        backend=pre_simplification('Ate/Services/OnDeviceBackend.swift',pre_streaming('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text()))
+        backend=pre_simplification('Ate/Services/OnDeviceBackend.swift',pre_streaming('Ate/Services/OnDeviceBackend.swift',restore_prewarm_off_main('Ate/Services/OnDeviceBackend.swift',(ROOT/'Ate/Services/OnDeviceBackend.swift').read_text())))
         for stage in ['generationAttemptStarted','generationFetchStarted','generationFetchReturned','generationPromptBuilt','generationModelStarted','generationFirstSnapshot','generationModelReturned','generationRepairStarted','generationRepairReturned','generationAttemptReturned','generationAttemptFailed']:
             self.assertIn('recordLocal(.'+stage+')',backend)
         self.assertIn('if !recordedFirstSnapshot {',backend)

@@ -135,6 +135,21 @@ final class CookPlanNotifications {
         }
     }
 
+    /// Cancelling a saved plan is local and synchronous, like an OFF save. Register the
+    /// reminder cleanup in the SAME ordered queue before returning, so the sheet can dismiss
+    /// without waiting on notification XPC (seconds on a loaded simulator) and a later
+    /// re-enable cannot be cancelled by a task that only starts after the sheet is gone.
+    /// Never claim OS removal yet; a failed verification is reported through the callback.
+    @discardableResult
+    func cancelCommitted(recipeID: String, store: CookPlanStore,
+                         onRemovalFailure: @escaping @MainActor () -> Void) throws -> Task<Void, Never> {
+        try store.cancel(recipeID: recipeID)
+        let removal = enqueue { _ in try await self.removeAndVerify(recipeID: recipeID) }
+        return Task { @MainActor in
+            do { try await removal.value } catch { onRemovalFailure() }
+        }
+    }
+
     private func removeAndVerify(recipeID: String) async throws {
         let ids = [CookPlan.reminderID(recipeID: recipeID)]
         CookPlanCancelDiagnostic.mark("remove-before")

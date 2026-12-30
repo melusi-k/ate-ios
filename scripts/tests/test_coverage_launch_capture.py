@@ -1,6 +1,7 @@
 from approved_merge_composed import normalize
 from pathlib import Path
 import unittest,hashlib
+from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 ROOT=Path(__file__).resolve().parents[2]
 def restore_coverage_workflow(s):
     s=s.replace('            cook-completion-window\n            coverage-launch-lifecycle\n','            cook-completion-window\n',1)
@@ -23,7 +24,7 @@ class CoverageLaunchContracts(unittest.TestCase):
         s=s.replace('    private var captureCoverageLaunch = false\n    private func coverageLaunchMark(_ phase: String) {\n        guard captureCoverageLaunch else { return }\n        print("COVERAGE-LAUNCH phase=\\(phase) uptime=\\(ProcessInfo.processInfo.systemUptime)")\n    }\n\n    @discardableResult\n    func launch','    @discardableResult\n    func launch',1)
         self.assertEqual(hashlib.sha256(s.encode()).hexdigest(),'d0d4a8761d0dd7a1d833d8ad7e0d0d45e6a9ec04ec2913c7f3482f3b1ef4922a')
     def test_original_file_1_unchanged(self):
-        s=normalize('source:.github/workflows/compile-check.yml', (ROOT/'.github/workflows/compile-check.yml').read_text())
+        s=normalize('source:.github/workflows/compile-check.yml', restore_cook_stall_diag('source:.github/workflows/compile-check.yml', (ROOT/'.github/workflows/compile-check.yml').read_text()))
         from test_relay_return_capture import restore_relay_return_capture
         s=restore_relay_return_capture(self,s,'.github/workflows/compile-check.yml')
         self.assertEqual(s.count('            cook-completion-window\n            coverage-launch-lifecycle\n'),1)

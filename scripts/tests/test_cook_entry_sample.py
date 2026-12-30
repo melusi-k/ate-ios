@@ -12,6 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import cook_entry_sample as M
+from cook_stall_diagnostics_delta import restore as restore_cook_stall_diag
 
 class CookEntrySampleTests(unittest.TestCase):
     def test_only_one_fresh_named_open_wait(self):
@@ -58,7 +59,7 @@ class CookEntrySampleTests(unittest.TestCase):
         c = json.loads(payload)
         for item in c.values():
             from live_query_capture_delta import restore as restore_live_query
-            self.assertEqual(restore_live_query(item['path'], (ROOT/item['path']).read_text()), item['new'])
+            self.assertEqual(restore_live_query(item['path'], restore_cook_stall_diag(item['path'], (ROOT/item['path']).read_text())), item['new'])
         wf = c['workflow']['new'].replace('          python3 scripts/cook_entry_sample.py --log full-unit-tests.log --simulator "$SIM_ID" --output cook-entry-sample -- \\\n', '', 1).replace('            cook-entry-sample\n', '', 1)
         self.assertEqual(wf, c['workflow']['old'])
         wrapper = c['wrapper']['new'].replace('def main(observer=observe):', 'def main():', 1).replace('threading.Thread(target=observer,', 'threading.Thread(target=observe,', 1)

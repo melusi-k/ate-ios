@@ -124,27 +124,19 @@ struct CookPlanSheet: View {
 
     private func cancel() {
         CookPlanCancelDiagnostic.mark("handler-enter")
-        busy = true
-        CookPlanCancelDiagnostic.mark("busy-set")
-        Task { @MainActor in
-            CookPlanCancelDiagnostic.mark("task-enter")
-            do {
-                CookPlanCancelDiagnostic.mark("local-cancel-before")
-                try store.cookPlanStore.cancel(recipeID: recipeID)
-                CookPlanCancelDiagnostic.mark("local-cancel-after")
-                CookPlanCancelDiagnostic.mark("notification-cancel-before")
-                try await store.cookPlanNotifications.cancel(recipeID: recipeID)
-                CookPlanCancelDiagnostic.mark("notification-cancel-after")
-                busy = false
-                store.show("Cooking plan cancelled")
-                CookPlanCancelDiagnostic.mark("dismiss-before")
-                dismiss()
-                CookPlanCancelDiagnostic.mark("dismiss-return")
-            } catch {
-                CookPlanCancelDiagnostic.mark("cancel-catch")
-                busy = false
-                problem = "Cancellation could not be verified. Try again to remove the reminder."
+        do {
+            // Local cancellation is committed before anything touches the notification
+            // service; the ordered cleanup is already registered when this returns.
+            try store.cookPlanNotifications.cancelCommitted(recipeID: recipeID, store: store.cookPlanStore) {
+                store.show("Cooking plan cancelled, but its reminder could not be removed. It is cleaned up the next time Ate opens.")
             }
+            store.show("Cooking plan cancelled")
+            CookPlanCancelDiagnostic.mark("dismiss-before")
+            dismiss()
+            CookPlanCancelDiagnostic.mark("dismiss-return")
+        } catch {
+            CookPlanCancelDiagnostic.mark("cancel-catch")
+            problem = "The cooking plan could not be cancelled. Try again."
         }
     }
 }

@@ -19,6 +19,18 @@ final class WatchStore: NSObject {
     private let base: URL? = (Bundle.main.object(forInfoDictionaryKey: "AteSupabaseURL") as? String).flatMap(URL.init(string:))
     private let key = (Bundle.main.object(forInfoDictionaryKey: "AteSupabasePublishableKey") as? String) ?? ""
     private let cacheURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("watch-cache.json")
+    /// The account's data generation, last read from account_data_snapshot. Bound to the
+    /// signed-in user and cleared on sign-out. nil means "not established here yet" and
+    /// blocks the write; it is never treated as 0, which is a real generation.
+    private var generation: Int64? {
+        didSet {
+            if let g = generation { UserDefaults.standard.set(g, forKey: "ate.watch.generation") }
+            else { UserDefaults.standard.removeObject(forKey: "ate.watch.generation") }
+        }
+    }
+    /// A refusal from the RPC, with the PostgREST/Postgres code so 40001 (stale generation)
+    /// and 42501 (contract) can be told apart from an ordinary network failure.
+    private struct RPCError: Error { let code: Int; let pgCode: String?; let message: String }
     private struct Cache: Codable { var recipes: [WatchRecipe]; var shopping: [WatchShoppingItem] }
 
     /// Writer seam (#245, lane 3): production watch wiring injects the real boundary
@@ -28,6 +40,7 @@ final class WatchStore: NSObject {
     override init() {
         super.init()
         if let d = UserDefaults.standard.data(forKey: "ate.watch.session") { session = try? JSONDecoder().decode(WatchBridgePayload.Session.self, from: d) }
+        if let n = UserDefaults.standard.object(forKey: "ate.watch.generation") as? NSNumber { generation = n.int64Value }
         if let d = try? Data(contentsOf: cacheURL), let c = try? JSONDecoder().decode(Cache.self, from: d) { recipes = c.recipes; shopping = c.shopping }
         if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
     }
@@ -67,6 +80,23 @@ final class WatchStore: NSObject {
         }
         return d
     }
+    /// One RPC call. Unlike `send`, a refusal carries its PostgREST/Postgres code, because
+    /// 40001 and 42501 are states this watch has to act on, not generic failures.
+    private func rpc(_ name: String, base: URL, body: Any, bearer: String) async throws -> Data {
+        var r = URLRequest(url: base.appendingPathComponent("rest/v1/rpc/\(name)"))
+        r.httpMethod = "POST"; r.timeoutInterval = 20
+        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        r.setValue(key, forHTTPHeaderField: "apikey")
+        r.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+        r.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (d, resp) = try await URLSession.shared.data(for: r)
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        if (200..<300).contains(code) { return d }
+        let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
+        throw RPCError(code: code, pgCode: j?["code"] as? String,
+                       message: (j?["message"] as? String) ?? "Request failed (\(code))")
+    }
+
     private func parseSession(_ d: Data) -> WatchBridgePayload.Session? {
         guard let j = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any],
               let at = j["access_token"] as? String, let rt = j["refresh_token"] as? String,
@@ -98,7 +128,7 @@ final class WatchStore: NSObject {
     }
     func signOut() {
         try? writerBoundary.withEffect {
-            setSession(nil); recipes = []; shopping = []; saveCache()
+            setSession(nil); recipes = []; shopping = []; generation = nil; saveCache()
         }
     }
 
@@ -120,6 +150,13 @@ final class WatchStore: NSObject {
     func refresh() async {
         guard let base else { return }
         loading = true; defer { loading = false }
+        // Read the generation before the rows, so a write queued behind this refresh cannot
+        // carry a generation the server has already moved past.
+        if let token = await validToken(),
+           let d = try? await rpc("account_data_snapshot", base: base, body: [:], bearer: token) {
+            struct GenerationOnly: Decodable { let generation: Int64 }
+            if let g = try? JSONDecoder().decode(GenerationOnly.self, from: d) { generation = g.generation }
+        }
         do {
             try await writerBoundary.publishAfterToken(token: { await validToken() }, isCurrentToken: { session?.accessToken == $0 }, fetch: { token in
                 let d = try await send(WatchAuthRequests.rowsURL(base: base), method: "GET", body: nil, bearer: token)
@@ -142,17 +179,42 @@ final class WatchStore: NSObject {
             saveCache()
         }
         WKInterfaceDevice.current().play(.click)
-        guard let base, let s = session, let token = await validToken() else { return }
+        await pushToggle(row)
+    }
+
+    /// Writes one shopping row through put_user_recipe. The tap is already applied locally, so
+    /// a refusal never loses it: the watch says so and the next refresh reconciles.
+    private func pushToggle(_ row: WatchRow, isRetryAfterReset: Bool = false) async {
+        guard let base, session != nil, let token = await validToken() else { return }
+        if generation == nil {
+            // Never write at a generation this watch has not seen. Read one first.
+            await refresh()
+            guard generation != nil, !isRetryAfterReset else {
+                status = "Couldn't save that change."
+                return
+            }
+        }
+        guard let generation else { return }
         let epoch = writerBoundary.captureEpoch()
-        let body: [String: Any] = ["user_id": s.userID, "kind": "shopping", "id": row.id,
-                                   "data": (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(row.data))) ?? NSNull(),
-                                   "updated_at": row.updated_at, "deleted": false]
-        var c = URLComponents(url: base.appendingPathComponent("rest/v1/user_recipes"), resolvingAgainstBaseURL: false)!
-        c.queryItems = [URLQueryItem(name: "on_conflict", value: "user_id,kind,id")]
-        _ = try? await send(c.url!, body: [body], bearer: token, prefer: "resolution=merge-duplicates,return=minimal")
-        // Epoch re-check after the network await: the remote write already happened and
-        // is never rolled back, but a session change mid-flight leaves the optimistic
-        // local state suspect - reconcile it to the server instead of keeping it.
+        do {
+            _ = try await rpc("put_user_recipe", base: base, body: [
+                "p_caller_generation": generation, "p_kind": "shopping", "p_id": row.id,
+                "p_data": (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(row.data))) ?? NSNull(),
+                "p_updated_at": row.updated_at, "p_deleted": false,
+            ], bearer: token)
+            status = nil
+        } catch let e as RPCError where e.pgCode == "40001" {
+            // Cleared elsewhere. Adopt the new generation once and re-apply this tap; a second
+            // 40001 stops visibly rather than looping.
+            guard !isRetryAfterReset else { status = "Your account data changed. Refresh and try again."; return }
+            self.generation = nil
+            await refresh()
+            await pushToggle(row, isRetryAfterReset: true)
+        } catch {
+            status = "Couldn't save that change."
+        }
+        // Epoch re-check after the network await: a session change mid-flight leaves the
+        // optimistic local state suspect - reconcile it to the server instead of keeping it.
         if (try? writerBoundary.validateEpoch(epoch)) == nil { await refresh() }
     }
 
@@ -160,6 +222,7 @@ final class WatchStore: NSObject {
         try? writerBoundary.withEffect {
             if p.signedOut { signOut() }
             if let s = p.session, s != session { setSession(s); Task { await refresh() } }
+            if let g = p.generation, g != generation { generation = g }
             phoneCook = p.cook
         }
     }

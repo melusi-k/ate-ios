@@ -7,6 +7,8 @@ struct AccountCard: View {
     @State private var typeDelete = false
     @State private var deleteText = ""
     @State private var deleting = false
+    @State private var confirmLoadCleared = false
+    @State private var exportedLocalCopy: URL?
 
     var body: some View {
         @Bindable var store = store
@@ -22,6 +24,42 @@ struct AccountCard: View {
                     if store.syncState == .syncing { ProgressView().controlSize(.small) }
                     Text(store.syncState.label).font(AteFont.body(13)).foregroundStyle(Theme.mutedForeground)
                         .accessibilityIdentifier("syncStatus")
+                }
+                if store.accountClearedElsewhere {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Your account was cleared on another device. This iPhone still holds a copy that can no longer sync, and nothing from it has been uploaded.")
+                            .font(AteFont.body(13)).foregroundStyle(Theme.destructive)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("clearedElsewhereNotice")
+                        HStack(spacing: 8) {
+                            Button { exportedLocalCopy = store.exportLocalCopy() } label: {
+                                Label("Export a copy", systemImage: "square.and.arrow.up")
+                                    .lineLimit(1).minimumScaleFactor(0.8)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.ate(.secondary, height: 44, full: true))
+                            .accessibilityIdentifier("exportLocalCopyButton")
+                            Button { confirmLoadCleared = true } label: {
+                                Text("Load cleared account").lineLimit(1)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                            }
+                            .buttonStyle(.ate(.destructiveGhost, height: 44, full: true))
+                            .accessibilityIdentifier("loadClearedAccountButton")
+                        }
+                        if let exportedLocalCopy {
+                            ShareLink(item: exportedLocalCopy) {
+                                Label("Share the exported copy", systemImage: "doc")
+                            }.font(AteFont.body(13))
+                        }
+                    }
+                    .confirmationDialog("Replace this iPhone's copy?", isPresented: $confirmLoadCleared, titleVisibility: .visible) {
+                        Button("Erase this iPhone's copy and load the cleared account", role: .destructive) {
+                            store.loadClearedAccount()
+                        }
+                        Button("Cancel", role: .cancel) {}
+                    } message: {
+                        Text("The copy on this iPhone will be erased and replaced by the cleared account. Anything you exported is kept. This cannot be undone.")
+                    }
                 }
                 // Equal-width, full-height 44pt rows (was a wrap layout that squeezed Sync into a tall narrow box).
                 HStack(spacing: 8) {

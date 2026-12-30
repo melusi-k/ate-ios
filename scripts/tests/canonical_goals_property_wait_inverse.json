@@ -69,7 +69,7 @@
     "scripts/tests/journal_ui_host_handoff_inverse.json": "cdfe15114909d5ea1d63e4676fd72f48770adb2a03f2f90f590d90e64fbaea10",
     "scripts/tests/multiline_caption_inverse.json": "5921e82c3e8fdf6ccba2004b4f9e22d9be9ae38425cbbb95a7e5788887b44016",
     "scripts/tests/today_tab_ui_inverse.json": "dca8c1251630f5049cf28bc111a6ca465634619945f89ab48583e49ec4fde85e",
-    "scripts/tests/group28_idle_samples_inverse.json": "2b036a90653507ebb1b1fea1af1d8ea69bd33e0aeb71ac1c58852bdbdb4efe33",
+    "scripts/tests/group28_idle_samples_inverse.json": "4f60a63696dfddd404c9921cf7ef4af77e8b0190aecffaac33bda794c78aecfc",
     "scripts/tests/draft_registration_inverse.json": "aeb6d21463eca91643d46fadf6073ad660e029b017d0b475c00ab710a09aca5c",
     "scripts/tests/source_refusal_route_inverse.json": "5ed80cebf3d59b8534eec5d160288000eb5443391fb1040222db7bd6d368099d",
     "scripts/tests/insights_atomic_read_inverse.json": "f01a6058bbfd01c46fb271f1c098070e42ed32d4142bb084a05c09cfb1c5fdbe",

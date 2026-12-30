@@ -81,20 +81,42 @@ indirect enum JSONValue: Codable, Equatable {
     }
 }
 
-enum SyncError: LocalizedError {
-    case tableMissing, unauthorized, http(Int, String?)
+/// Owner-scoped consistent read: the generation and the rows it fences, taken from one
+/// server-side lock. Never assemble this from a separate generation GET plus a rows GET.
+struct SyncSnapshot: Equatable {
+    var generation: Int64
+    var rows: [SyncRecord]
+}
+
+enum SyncError: LocalizedError, Equatable {
+    case tableMissing, unauthorized
+    /// The account's data generation moved on the server (40001). The caller's rows are
+    /// stale and must be re-read before anything else is written. Never retried at the
+    /// same generation: that write is guaranteed to fail again.
+    case staleGeneration
+    /// 42501 or PGRST202: the server refused this write path, or does not have it at all.
+    /// That is a contract/version mismatch, not a session problem. Reporting it as
+    /// "sign in again" would send the user to fix the wrong thing.
+    case contractMismatch(String?)
+    case http(Int, String?)
+
     var errorDescription: String? {
         switch self {
         case .tableMissing: return "Cloud sync isn't set up on the server yet (user_recipes table missing)."
         case .unauthorized: return "Your session expired. Sign in again."
+        case .staleGeneration: return "Your account data was cleared on another device. Latest pulled."
+        case .contractMismatch(let d): return "Ate needs an update before it can sync" + (d.map { " (\($0))" } ?? "") + "."
         case .http(let c, let detail): return "HTTP \(c)" + (detail.map { " — \($0)" } ?? "")
         }
     }
 }
 
 protocol SyncService {
-    func pull(session: AuthSession) async throws -> [SyncRecord]
-    func push(_ records: [SyncRecord], session: AuthSession) async throws
+    /// Generation and rows together, from one lock.
+    func snapshot(session: AuthSession) async throws -> SyncSnapshot
+    /// The only client write path. `generation` is the caller's view of the account's data
+    /// generation; the server rejects a stale caller instead of silently inheriting.
+    func push(_ records: [SyncRecord], generation: Int64, session: AuthSession) async throws
 }
 
 final class SupabaseSync: SyncService {
@@ -102,10 +124,8 @@ final class SupabaseSync: SyncService {
     let key: String
     init(baseURL: URL, key: String) { self.baseURL = baseURL; self.key = key }
 
-    private func req(_ query: [URLQueryItem], method: String, session: AuthSession, body: Data? = nil) -> URLRequest {
-        var comps = URLComponents(url: baseURL.appendingPathComponent("rest/v1/user_recipes"), resolvingAgainstBaseURL: false)!
-        comps.queryItems = query
-        var r = URLRequest(url: comps.url!)
+    private func request(_ path: String, method: String, session: AuthSession, body: Data? = nil) -> URLRequest {
+        var r = URLRequest(url: baseURL.appendingPathComponent(path))
         r.httpMethod = method
         r.timeoutInterval = 20
         Net.authorize(&r, key: key, bearer: session.accessToken)
@@ -118,29 +138,62 @@ final class SupabaseSync: SyncService {
         let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
         if (200..<300).contains(code) { return }
         let text = String(decoding: data, as: UTF8.self)
-        if code == 404 || text.contains("PGRST205") || text.contains("42P01") { throw SyncError.tableMissing }
-        if code == 401 || code == 403 { throw SyncError.unauthorized }
-        // Surface PostgREST's code + message (e.g. "22P02: invalid input syntax for type bigint").
         let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let detail = [j?["code"] as? String, j?["message"] as? String].compactMap { $0 }.joined(separator: ": ")
+        let pgCode = j?["code"] as? String
+        let detail = [pgCode, j?["message"] as? String].compactMap { $0 }.joined(separator: ": ")
+        if code == 404 || text.contains("PGRST205") || text.contains("42P01") { throw SyncError.tableMissing }
+        // A stale generation is a state, not a failure to retry blind.
+        if pgCode == "40001" { throw SyncError.staleGeneration }
+        // 42501 (insufficient_privilege) and PGRST202 (no such function) mean the server
+        // does not accept this write path. Distinct from an expired session on purpose.
+        if pgCode == "42501" || code == 403 || text.contains("PGRST202") {
+            throw SyncError.contractMismatch(detail.isEmpty ? nil : String(detail.prefix(160)))
+        }
+        if code == 401 { throw SyncError.unauthorized }
         throw SyncError.http(code, detail.isEmpty ? nil : String(detail.prefix(160)))
     }
 
-    func pull(session: AuthSession) async throws -> [SyncRecord] {
-        let r = req([URLQueryItem(name: "select", value: "user_id,kind,id,data,updated_at,deleted"),
-                     URLQueryItem(name: "user_id", value: "eq.\(session.userID)")], method: "GET", session: session)
+    /// account_data_snapshot() returns {"generation": n, "rows": [...]} from one lock, so the
+    /// rows we merge are exactly the rows that generation fences.
+    func snapshot(session: AuthSession) async throws -> SyncSnapshot {
+        let r = request("rest/v1/rpc/account_data_snapshot", method: "POST", session: session, body: Data("{}".utf8))
         let (data, resp) = try await Net.data(for: r)
         try check(data, resp)
-        return try JSONDecoder().decode([SyncRecord].self, from: data)
+        struct SnapshotDTO: Decodable { let generation: Int64; let rows: [SyncRecord] }
+        guard let dto = try? JSONDecoder().decode(SnapshotDTO.self, from: data), dto.generation >= 0 else {
+            throw SyncError.http(200, "unreadable account snapshot")
+        }
+        return SyncSnapshot(generation: dto.generation, rows: dto.rows)
     }
 
-    func push(_ records: [SyncRecord], session: AuthSession) async throws {
+    /// put_user_recipe(p_caller_generation, p_kind, p_id, p_data, p_updated_at, p_deleted).
+    /// One call per row, in order: the server's contract is per-row, and a tombstone is just
+    /// a row with deleted = true and data = null. The first refusal stops the push, so a
+    /// stale generation cannot half-write a library.
+    func push(_ records: [SyncRecord], generation: Int64, session: AuthSession) async throws {
         guard !records.isEmpty else { return }
-        var r = req([URLQueryItem(name: "on_conflict", value: "user_id,kind,id")], method: "POST", session: session,
-                    body: try JSONEncoder().encode(records))
-        r.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
-        let (data, resp) = try await Net.data(for: r)
-        try check(data, resp)
+        for rec in records {
+            var body: [String: Any] = [
+                "p_caller_generation": generation,
+                "p_kind": rec.kind,
+                "p_id": rec.id,
+                "p_updated_at": rec.updated_at,
+                "p_deleted": rec.deleted,
+            ]
+            if let d = rec.data {
+                // An unparseable payload is refused before sending, never rewritten to null.
+                guard let parsed = try? JSONSerialization.jsonObject(with: d.raw) else {
+                    throw SyncError.http(422, "payload for \(rec.kind)/\(rec.id) is not valid JSON; not sent")
+                }
+                body["p_data"] = parsed
+            } else {
+                body["p_data"] = NSNull()
+            }
+            let encoded = try JSONSerialization.data(withJSONObject: body)
+            let r = request("rest/v1/rpc/put_user_recipe", method: "POST", session: session, body: encoded)
+            let (data, resp) = try await Net.data(for: r)
+            try check(data, resp)
+        }
     }
 }
 
@@ -156,13 +209,17 @@ final class MockSync: SyncService {
         if ProcessInfo.processInfo.arguments.contains("-qaResetServer") { try? FileManager.default.removeItem(at: Self.file); rows = [:] }
     }
     private var down: Bool { ProcessInfo.processInfo.arguments.contains("-qaBackendDown") }
-    func pull(session: AuthSession) async throws -> [SyncRecord] {
+    func snapshot(session: AuthSession) async throws -> SyncSnapshot {
         if down { throw SyncError.http(503, "Service unavailable") }
         // Per-user like the real table (RLS + user_id filter); a shared bag leaked account A into B (test30).
-        return rows.values.filter { $0.user_id == session.userID }
+        return SyncSnapshot(generation: mockGeneration, rows: rows.values.filter { $0.user_id == session.userID })
     }
-    func push(_ records: [SyncRecord], session: AuthSession) async throws {
+    /// The mock accepts any generation: the RPC's fencing is server behaviour, covered by
+    /// the backend e2e, not by the in-memory UI server.
+    var mockGeneration: Int64 = 0
+    func push(_ records: [SyncRecord], generation: Int64, session: AuthSession) async throws {
         if down { throw SyncError.http(503, "Service unavailable") }
+        mockGeneration = generation
         pushCount += 1
         for r in records { rows["\(r.user_id)/\(r.kind)/\(r.id)"] = r }
         if AppConfig.qaPersistServer { try? JSONEncoder().encode(rows).write(to: Self.file) }

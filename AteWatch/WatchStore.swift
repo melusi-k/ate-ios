@@ -202,16 +202,33 @@ final class WatchStore: NSObject {
 
     /// Writes one shopping row through put_user_recipe. The tap is already applied locally, so
     /// a refusal never loses it: the watch says so and the next refresh reconciles.
-    private func pushToggle(_ row: WatchRow, item: WatchShoppingItem? = nil,
-                            isRetryAfterReset: Bool = false) async {
+    /// Re-applies a tap the server refresh just overwrote. A refused local write is reported,
+    /// not swallowed: the boundary refusing means local and remote would otherwise diverge.
+    private func reapply(_ item: WatchShoppingItem?) {
+        guard let item else { return }
+        do {
+            try writerBoundary.withEffect {
+                if let i = shopping.firstIndex(where: { $0.id == item.id }) { shopping[i] = item }
+                else { shopping.append(item) }
+                saveCache()
+            }
+        } catch {
+            status = "Couldn't save that change."
+        }
+    }
+
+    private func pushToggle(_ row: WatchRow, item: WatchShoppingItem? = nil) async {
         guard let base, session != nil, let token = await validToken() else { return }
         if generation == nil {
-            // Never write at a generation this watch has not seen. Read one first.
+            // Never write at a generation this watch has not seen. Read one first. The refresh
+            // publishes the server's rows over `shopping`, so the tap the user just made is
+            // re-applied before the write, not after it.
             await refresh()
             guard generation != nil else {
                 status = "Couldn't save that change."
                 return
             }
+            reapply(item)
         }
         guard let generation else { return }
         let epoch = writerBoundary.captureEpoch()
@@ -223,20 +240,13 @@ final class WatchStore: NSObject {
             ], bearer: token)
             status = nil
         } catch let e as RPCError where e.pgCode == "40001" {
-            // Cleared elsewhere. Adopt the new generation once and re-apply this tap; a second
-            // 40001 stops visibly rather than looping.
-            guard !isRetryAfterReset else { status = "Your account data changed. Refresh and try again."; return }
+            // The account was cleared elsewhere. The phone refuses to push in this state, and so
+            // does the watch: a tap that predates the clear must not resurrect a row into the
+            // cleared account. Drop the receipt, keep the tap visible locally, and point at the
+            // place where the user can actually resolve it.
             receipt = nil
-            await refresh()
-            // refresh() publishes the server's rows over `shopping`, so the optimistic tap is
-            // gone by now. Re-apply it before retrying, or a failed retry loses the tap this
-            // path claims never to lose.
-            if let item, let i = shopping.firstIndex(where: { $0.id == item.id }) {
-                try? writerBoundary.withEffect { shopping[i] = item; saveCache() }
-            } else if let item {
-                try? writerBoundary.withEffect { shopping.append(item); saveCache() }
-            }
-            await pushToggle(row, item: item, isRetryAfterReset: true)
+            reapply(item)
+            status = "Your account was cleared on another device. Open Ate on your iPhone to fix it."
         } catch {
             status = "Couldn't save that change."
         }

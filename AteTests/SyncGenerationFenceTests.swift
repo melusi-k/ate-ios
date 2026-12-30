@@ -62,6 +62,13 @@ final class SyncGenerationFenceTests: XCTestCase {
         UserDefaults.standard.set(Data(meta.utf8), forKey: "ate.sync.v1")
     }
 
+    private func seedTombstone(id: String, stamp: Double) {
+        let meta = """
+        {"recipeStamps":{},"recipeTombs":{"\(id)":\(stamp)},"shopStamps":{},"shopTombs":{},"userID":"owner-a","cloudGeneration":0}
+        """
+        UserDefaults.standard.set(Data(meta.utf8), forKey: "ate.sync.v1")
+    }
+
     /// A snapshot that comes back at a higher generation than the one this device holds is the
     /// reset signal. Nothing may be uploaded, and the stored receipt must not move.
     func testGenerationAdvanceRefusesThePushAndKeepsTheHeldReceipt() async {
@@ -82,6 +89,11 @@ final class SyncGenerationFenceTests: XCTestCase {
         XCTAssertTrue(message.contains("cleared on another device"), message)
         XCTAssertTrue(store.recipes.contains { $0.id == "pre-reset" },
                       "local rows stay put: refusing the push is not a local erase")
+        let stored = UserDefaults.standard.data(forKey: "ate.sync.v1").flatMap {
+            try? JSONSerialization.jsonObject(with: $0) as? [String: Any]
+        }
+        XCTAssertEqual((stored?["cloudGeneration"] as? NSNumber)?.int64Value, 0,
+                       "the held receipt must not move when the push is refused")
     }
 
     /// The same generation is the ordinary case and must still push, at exactly that generation.
@@ -109,14 +121,16 @@ final class SyncGenerationFenceTests: XCTestCase {
         transport.rows = [SyncRecord(user_id: "owner-a", kind: "recipe", id: "gone",
                                      data: nil, updated_at: 1_000, deleted: true)]
         store.recipes = []
+        // A delete is recorded as a tombstone stamp. Seeding one newer than the server's row is
+        // what makes the merge produce a pushDelete, which is the path this test is about.
+        seedTombstone(id: "gone", stamp: 2_000)
 
         await store.syncNow()
 
         let tombstone = transport.pushed.first { $0.id == "gone" }
-        if let tombstone {
-            XCTAssertTrue(tombstone.deleted)
-            XCTAssertNil(tombstone.data)
-        }
+        XCTAssertNotNil(tombstone, "a local delete must produce a pushed tombstone, not silence")
+        XCTAssertEqual(tombstone?.deleted, true)
+        XCTAssertNil(tombstone?.data, "a tombstone carries no payload")
         XCTAssertEqual(transport.usedGeneration, 0)
     }
 

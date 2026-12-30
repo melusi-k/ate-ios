@@ -94,9 +94,13 @@ enum SyncError: LocalizedError, Equatable {
     /// stale and must be re-read before anything else is written. Never retried at the
     /// same generation: that write is guaranteed to fail again.
     case staleGeneration
-    /// 42501 or PGRST202: the server refused this write path, or does not have it at all.
-    /// That is a contract/version mismatch, not a session problem. Reporting it as
-    /// "sign in again" would send the user to fix the wrong thing.
+    /// The account was cleared on another device and this one still holds the pre-reset
+    /// library. Pushing it at the new generation would undo the clear, so the push is
+    /// refused until the local erase is confirmed. This is a state, not a transport error.
+    case remoteResetNeedsLocalErase
+    /// The server does not have this RPC at all (PGRST202 / 404): a version mismatch, not a
+    /// session problem. 42501 is deliberately NOT folded in here, because in this contract
+    /// it also means "Authentication required", and that must stay on the unauthorized path.
     case contractMismatch(String?)
     case http(Int, String?)
 
@@ -105,8 +109,22 @@ enum SyncError: LocalizedError, Equatable {
         case .tableMissing: return "Cloud sync isn't set up on the server yet (user_recipes table missing)."
         case .unauthorized: return "Your session expired. Sign in again."
         case .staleGeneration: return "Your account data was cleared on another device. Latest pulled."
+        case .remoteResetNeedsLocalErase: return "Your account was cleared on another device. This iPhone still holds the old copy, so nothing was uploaded. Reopen Ate to load the cleared account."
         case .contractMismatch(let d): return "Ate needs an update before it can sync" + (d.map { " (\($0))" } ?? "") + "."
         case .http(let c, let detail): return "HTTP \(c)" + (detail.map { " — \($0)" } ?? "")
+        }
+    }
+
+    /// The contract's own error map, carried over without reinterpretation: 42501/401/403
+    /// stay unauthorized, and only a missing RPC becomes a contract mismatch.
+    init(_ e: ResetRPCError) {
+        switch e {
+        case .staleGeneration: self = .staleGeneration
+        case .unauthorized: self = .unauthorized
+        case .contractMissing: self = .contractMismatch(nil)
+        case .invalidRequest(let d): self = .http(422, d)
+        case .outcomeUnverified(let d): self = .http(0, d)
+        case .http(let c, let d): self = .http(c, d)
         }
     }
 }
@@ -122,77 +140,37 @@ protocol SyncService {
 final class SupabaseSync: SyncService {
     let baseURL: URL
     let key: String
-    init(baseURL: URL, key: String) { self.baseURL = baseURL; self.key = key }
+    /// The typed RPC client for this contract, not a second one. It owns the strict
+    /// snapshot decode (a malformed row is refused, never repaired to stamp 0 or to a live
+    /// row) and the errcode map (40001 stale generation, 42501/401/403 unauthorized,
+    /// PGRST202/404 missing contract).
+    private let rpc: AccountDataResetService
 
-    private func request(_ path: String, method: String, session: AuthSession, body: Data? = nil) -> URLRequest {
-        var r = URLRequest(url: baseURL.appendingPathComponent(path))
-        r.httpMethod = method
-        r.timeoutInterval = 20
-        Net.authorize(&r, key: key, bearer: session.accessToken)
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = body
-        return r
+    init(baseURL: URL, key: String, rpc: AccountDataResetService? = nil) {
+        self.baseURL = baseURL
+        self.key = key
+        self.rpc = rpc ?? AccountDataResetService(baseURL: baseURL, key: key)
     }
 
-    private func check(_ data: Data, _ resp: URLResponse) throws {
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if (200..<300).contains(code) { return }
-        let text = String(decoding: data, as: UTF8.self)
-        let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let pgCode = j?["code"] as? String
-        let detail = [pgCode, j?["message"] as? String].compactMap { $0 }.joined(separator: ": ")
-        if code == 404 || text.contains("PGRST205") || text.contains("42P01") { throw SyncError.tableMissing }
-        // A stale generation is a state, not a failure to retry blind.
-        if pgCode == "40001" { throw SyncError.staleGeneration }
-        // 42501 (insufficient_privilege) and PGRST202 (no such function) mean the server
-        // does not accept this write path. Distinct from an expired session on purpose.
-        if pgCode == "42501" || code == 403 || text.contains("PGRST202") {
-            throw SyncError.contractMismatch(detail.isEmpty ? nil : String(detail.prefix(160)))
-        }
-        if code == 401 { throw SyncError.unauthorized }
-        throw SyncError.http(code, detail.isEmpty ? nil : String(detail.prefix(160)))
-    }
-
-    /// account_data_snapshot() returns {"generation": n, "rows": [...]} from one lock, so the
-    /// rows we merge are exactly the rows that generation fences.
     func snapshot(session: AuthSession) async throws -> SyncSnapshot {
-        let r = request("rest/v1/rpc/account_data_snapshot", method: "POST", session: session, body: Data("{}".utf8))
-        let (data, resp) = try await Net.data(for: r)
-        try check(data, resp)
-        struct SnapshotDTO: Decodable { let generation: Int64; let rows: [SyncRecord] }
-        guard let dto = try? JSONDecoder().decode(SnapshotDTO.self, from: data), dto.generation >= 0 else {
-            throw SyncError.http(200, "unreadable account snapshot")
-        }
-        return SyncSnapshot(generation: dto.generation, rows: dto.rows)
+        do {
+            let snap = try await rpc.snapshot(session: session)
+            return SyncSnapshot(generation: snap.generation, rows: snap.rows)
+        } catch let e as ResetRPCError { throw SyncError(e) }
     }
 
-    /// put_user_recipe(p_caller_generation, p_kind, p_id, p_data, p_updated_at, p_deleted).
-    /// One call per row, in order: the server's contract is per-row, and a tombstone is just
-    /// a row with deleted = true and data = null. The first refusal stops the push, so a
-    /// stale generation cannot half-write a library.
+    /// One put_user_recipe per row, in order. A tombstone is a row with deleted = true and
+    /// data = null, which the function accepts. The first refusal stops the push; earlier
+    /// rows stay written and converge on the next merge, which is why the caller keeps the
+    /// generation it used rather than inventing a receipt for the batch.
     func push(_ records: [SyncRecord], generation: Int64, session: AuthSession) async throws {
         guard !records.isEmpty else { return }
         for rec in records {
-            var body: [String: Any] = [
-                "p_caller_generation": generation,
-                "p_kind": rec.kind,
-                "p_id": rec.id,
-                "p_updated_at": rec.updated_at,
-                "p_deleted": rec.deleted,
-            ]
-            if let d = rec.data {
-                // An unparseable payload is refused before sending, never rewritten to null.
-                guard let parsed = try? JSONSerialization.jsonObject(with: d.raw) else {
-                    throw SyncError.http(422, "payload for \(rec.kind)/\(rec.id) is not valid JSON; not sent")
-                }
-                body["p_data"] = parsed
-            } else {
-                body["p_data"] = NSNull()
-            }
-            let encoded = try JSONSerialization.data(withJSONObject: body)
-            let r = request("rest/v1/rpc/put_user_recipe", method: "POST", session: session, body: encoded)
-            let (data, resp) = try await Net.data(for: r)
-            try check(data, resp)
+            do {
+                try await rpc.putRecipe(session: session, callerGeneration: generation,
+                                        kind: rec.kind, id: rec.id, data: rec.data?.raw,
+                                        updatedAt: rec.updated_at, deleted: rec.deleted)
+            } catch let e as ResetRPCError { throw SyncError(e) }
         }
     }
 }

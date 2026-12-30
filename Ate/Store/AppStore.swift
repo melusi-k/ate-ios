@@ -87,6 +87,11 @@ private struct SyncMeta: Codable {
     var shopStamps: [String: Double] = [:]
     var shopTombs: [String: Double] = [:]
     var userID: String?
+    /// The account's data generation, as last read from account_data_snapshot. Bound to
+    /// userID, never to the device: a generation learned under another account is discarded
+    /// with the rest of this record. nil means "not established yet" and blocks the push -
+    /// it must never be read as 0, because 0 is a real generation a cleared account can have.
+    var cloudGeneration: Int64?
 }
 
 struct AteDataArchive: Codable {
@@ -604,6 +609,8 @@ final class AppStore {
     let auth: AuthService?
     let sync: SyncService?
     private var meta = SyncMeta()
+    /// One retry after a 40001, then stop visibly. Cleared only when a push succeeds.
+    private var staleGenerationRetried = false
     private var recipeSnapshot: [String: RecipeCard] = [:]
     private var shopSnapshot: [String: ShoppingItem] = [:]
     private var syncTask: Task<Void, Never>?
@@ -1399,12 +1406,19 @@ final class AppStore {
                     syncState = .failed(Self.syncInterruptedMessage); return
                 }
             }
-            let remote = try await sync.pull(session: s)
+            let snapshot = try await sync.snapshot(session: s)
+            let remote = snapshot.rows
             BetaQA.shared.syncPulled(rows: remote.count)
             // The pulled snapshot publishes only while the session and writer epoch captured
             // before the await are still current.
             guard syncOwnerStillCurrent() else {
                 syncState = .failed(Self.syncInterruptedMessage); return
+            }
+            // The generation belongs to the account that produced it. Persist it only while
+            // this record still describes that account; the push below cannot run without it.
+            if meta.userID == s.userID {
+                meta.cloudGeneration = snapshot.generation
+                saveDefaults(meta, key: "ate.sync.v1")
             }
             // Validate the complete receipt before account cleanup, merge, stamps
             // or local persistence. A bad remote row must not erase a good copy.
@@ -1479,7 +1493,14 @@ final class AppStore {
                 syncState = .failed(Self.syncInterruptedMessage)
                 return
             }
-            try await sync.push(out, session: s)
+            guard let generation = meta.cloudGeneration else {
+                // No established generation: read one and come back. Never assume 0.
+                syncRequestedWhileBusy = true
+                syncState = .syncing
+                return
+            }
+            try await sync.push(out, generation: generation, session: s)
+            staleGenerationRetried = false
             // The push landed on the server; only the local completion publish is abandoned
             // when the session or epoch moved during it.
             guard syncOwnerStillCurrent() else {
@@ -1498,6 +1519,31 @@ final class AppStore {
             } else {
                 syncState = .unavailable(SyncError.tableMissing.errorDescription ?? "")
             }
+        } catch SyncError.staleGeneration {
+            guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
+            // The account's data was cleared elsewhere. Drop the stale generation and take
+            // exactly one fresh snapshot, then try again. A second 40001 stops visibly
+            // instead of looping: retrying a write the server has already fenced is pointless.
+            if !staleGenerationRetried {
+                staleGenerationRetried = true
+                meta.cloudGeneration = nil
+                saveDefaults(meta, key: "ate.sync.v1")
+                syncRequestedWhileBusy = true
+                syncState = .syncing
+                return
+            }
+            let message = SyncError.staleGeneration.errorDescription ?? Self.syncInterruptedMessage
+            syncState = .failed(message)
+            show(message, error: true, seconds: 5)
+            BetaQA.shared.syncFailed("stale generation")
+        } catch SyncError.contractMismatch(let detail) {
+            guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
+            // The server no longer accepts this write path. That is a version problem, not a
+            // session problem, and it must be visible rather than silent.
+            let message = SyncError.contractMismatch(detail).errorDescription ?? "Ate needs an update before it can sync."
+            syncState = .failed(message)
+            show(message, error: true, seconds: 5)
+            BetaQA.shared.syncFailed("contract mismatch")
         } catch SyncError.unauthorized {
             guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
             expireSession()

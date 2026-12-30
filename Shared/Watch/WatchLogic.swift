@@ -188,6 +188,9 @@ struct WatchBridgePayload: Codable, Equatable {
     var session: Session?
     var signedOut: Bool = false
     var cook: [CookMirror] = []
+    /// The account's data generation the phone last read. Absent means this watch has not
+    /// seen a generation yet, and a write without one would be refused: read a snapshot first.
+    var generation: Int64? = nil
     var sentAt: Date = Date()
 
     static let key = "ate.bridge.v1"

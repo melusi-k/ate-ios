@@ -188,7 +188,7 @@ final class AppStoreWriterBoundaryTests: XCTestCase {
         let data = try JSONEncoder().encode(card(id, "Remote chakalaka"))
         try await sync.push([SyncRecord(user_id: session.userID, kind: "recipe", id: id,
                                         data: AnyJSON(data), stampMs: 1_790_000_000_000, deleted: false)],
-                            session: session)
+                            generation: 0, session: session)
     }
 
     func testSyncAbandonsPublishWhenPostAwaitValidationFails() async throws {
@@ -228,7 +228,7 @@ final class AppStoreWriterBoundaryTests: XCTestCase {
         guard case .synced = store.syncState else { return XCTFail("Isolated dormant baseline sync must succeed") }
         let session = try XCTUnwrap(store.session)
         try await seedRemoteRecipe(sync, session: session, id: "remote-1")
-        let remote = try await sync.pull(session: session)
+        let remote = try await sync.snapshot(session: session).rows
         XCTAssertEqual(remote.map(\.id), ["remote-1"])
         await store.syncNow()
         guard case .synced = store.syncState else { return XCTFail("Dormant sync must publish success") }
@@ -294,8 +294,8 @@ final class AppStoreWriterBoundaryTests: XCTestCase {
     private final class SyncSpy: SyncService {
         var pulls = 0
         var pushes = 0
-        func pull(session: AuthSession) async throws -> [SyncRecord] { pulls += 1; return [] }
-        func push(_ records: [SyncRecord], session: AuthSession) async throws { pushes += 1 }
+        func snapshot(session: AuthSession) async throws -> SyncSnapshot { pulls += 1; return SyncSnapshot(generation: 0, rows: []) }
+        func push(_ records: [SyncRecord], generation: Int64, session: AuthSession) async throws { pushes += 1 }
     }
 
     private func refuseSessionPublish(_ store: AppStore, afterWork: Bool,

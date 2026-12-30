@@ -1560,6 +1560,10 @@ final class AppStore {
             let message = SyncError.remoteResetNeedsLocalErase.errorDescription ?? Self.syncInterruptedMessage
             syncState = .failed(message)
             accountClearedElsewhere = true
+            // The phone now knows this copy is fenced, so the watch must not keep writing at the
+            // generation it was last told: clear it rather than leaving the wrist to discover
+            // the same reset through its own refused write.
+            PhoneWatchBridge.shared.update(generation: nil)
             BetaQA.shared.syncFailed("account data was cleared elsewhere")
         } catch SyncError.contractMismatch(let detail) {
             guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }

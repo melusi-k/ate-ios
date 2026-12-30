@@ -232,8 +232,8 @@ PINS={
   "parent_sha256": "f6382f646a97ef0e154484b268856e9f8ee40a033a2477159222c33e1c4ff9e6"
  },
  "scripts/tests/test_cook_entry_sample.py": {
-  "current_sha256": "f4dc6d88bbbf0cd88b2efc9de8427b10b772ff37afd1b207954f5adfc1264838",
-  "parent_sha256": "1ca109c0655a71e425e9dc04a5cd43f0d4a970c6ae51bcb144698ecad60330ec"
+  "current_sha256": "b18f122131686e610e39ec9a42dc409d736c8c5d797e2b697a376a476791a5e2",
+  "parent_sha256": "253c5f830681141835e1e4e31cac1a83b67429a19324005b743d63735033fe24"
  },
  "scripts/tests/test_cookplan_cancel_phases.py": {
   "current_sha256": "e5851ff060abb877fe68b812ea09aec3d34366edb955cee918d290eb8249a860",

@@ -96,6 +96,47 @@ final class SyncGenerationFenceTests: XCTestCase {
                        "the held receipt must not move when the push is refused")
     }
 
+    /// No receipt at all is normally first contact, and it must sync. The exception is the
+    /// post-reset upgrade: only clear_account_data increments a generation, so a non-zero
+    /// generation with an empty remote and a library here is a reset this device has not
+    /// recorded yet. That one refuses. It is also the case the switch in sync() used to
+    /// swallow with an earlier, unconditional arm, so this test is what keeps it real.
+    func testNoReceiptPostResetUpgradeRefusesInsteadOfUploadingTheLibrary() async {
+        UserDefaults.standard.removeObject(forKey: "ate.sync.v1")
+        let transport = FencedSync()
+        let store = make(transport)
+        store.recipes = [RecipeCard(id: "pre-reset", title: "Soup from before the clear")]
+        transport.snapshotGeneration = 3
+        transport.rows = []
+
+        await store.syncNow()
+
+        XCTAssertEqual(transport.pushes, 0, "a post-reset upgrade must not re-upload the library")
+        XCTAssertNil(transport.usedGeneration)
+        guard case .failed(let message) = store.syncState else {
+            return XCTFail("the refusal must be visible, not silent")
+        }
+        XCTAssertTrue(message.contains("cleared on another device"), message)
+        XCTAssertTrue(store.recipes.contains { $0.id == "pre-reset" },
+                      "local rows stay put: refusing the push is not a local erase")
+    }
+
+    /// The same shape with nothing on either side is first contact, not a reset. Without this
+    /// the refusal above could be made to pass by refusing everything.
+    func testNoReceiptEmptyLibraryIsFirstContactAndIsNotReportedAsAReset() async {
+        UserDefaults.standard.removeObject(forKey: "ate.sync.v1")
+        let transport = FencedSync()
+        let store = make(transport)
+        transport.snapshotGeneration = 3
+        transport.rows = []
+
+        await store.syncNow()
+
+        if case .failed(let message) = store.syncState {
+            XCTFail("first contact with an empty library must adopt, not refuse: \(message)")
+        }
+    }
+
     /// The same generation is the ordinary case and must still push, at exactly that generation.
     func testSameGenerationPushesAtTheHeldGeneration() async {
         seedHeldGeneration(0)

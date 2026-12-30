@@ -1493,7 +1493,12 @@ final class AppStore {
                     recipeSnapshot = Dictionary(recipes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                     shopSnapshot = Dictionary(shopping.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                     persistRecipes(stamp: false); persistShopping(stamp: false)
-                    if let adoptedGeneration { meta.cloudGeneration = adoptedGeneration }
+                    if let adoptedGeneration {
+                        meta.cloudGeneration = adoptedGeneration
+                        // The watch writes with the generation the phone holds; mirror it so it
+                        // never writes at one it guessed.
+                        PhoneWatchBridge.shared.update(generation: adoptedGeneration)
+                    }
                     saveDefaults(meta, key: "ate.sync.v1")
 
                     func rec(_ kind: String, _ id: String, _ data: Data?, _ stamp: Double, _ del: Bool) -> SyncRecord {

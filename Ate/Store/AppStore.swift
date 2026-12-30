@@ -1417,6 +1417,7 @@ final class AppStore {
             // means the account was cleared elsewhere, and stale local bytes must never be
             // stamped with the fresh generation: that would re-upload the whole pre-reset
             // library and undo the clear. The merge and the push are refused instead.
+            var adoptedGeneration: Int64?
             if meta.userID == s.userID {
                 let held = meta.cloudGeneration.map {
                     AccountGenerationPolicy.Receipt(ownerID: s.userID, generation: $0)
@@ -1425,21 +1426,16 @@ final class AppStore {
                     receipt: held, ownerID: s.userID, remoteGeneration: snapshot.generation,
                     allPersonalLocalStateVerifiedEmpty: recipes.isEmpty && shopping.isEmpty)
                 switch decision {
-                case .mergeCurrentGeneration, .adoptForVerifiedEmptyLocalState:
-                    try performOrdinaryWriteThrowing {
-                        meta.cloudGeneration = snapshot.generation
-                        saveDefaults(meta, key: "ate.sync.v1")
-                    }
+                case .mergeCurrentGeneration, .adoptForVerifiedEmptyLocalState,
+                     .legacyLocalStateNeedsReconciliation, .ownerChangeNeedsReconciliation:
+                    // Adopt, but do not persist yet: the generation is written with the rest of
+                    // the metadata only once the merge publishes, so a sync that fails after
+                    // this point leaves the stored receipt exactly as it was. A device holding
+                    // no receipt is first contact, not a reset, which is what lets an upgrade
+                    // with an existing library sync at all.
+                    adoptedGeneration = snapshot.generation
                 case .remoteResetNeedsLocalErase, .refuseInvalidOrRegressedGeneration:
                     throw SyncError.remoteResetNeedsLocalErase
-                case .legacyLocalStateNeedsReconciliation, .ownerChangeNeedsReconciliation:
-                    // First contact: this device holds no receipt, so it has no basis to call
-                    // anything a reset. Adopting here is what makes an upgrade with an existing
-                    // library sync at all; the reset signal only exists against a held receipt.
-                    try performOrdinaryWriteThrowing {
-                        meta.cloudGeneration = snapshot.generation
-                        saveDefaults(meta, key: "ate.sync.v1")
-                    }
                 }
             }
             // Validate the complete receipt before account cleanup, merge, stamps
@@ -1497,6 +1493,7 @@ final class AppStore {
                     recipeSnapshot = Dictionary(recipes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                     shopSnapshot = Dictionary(shopping.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                     persistRecipes(stamp: false); persistShopping(stamp: false)
+                    if let adoptedGeneration { meta.cloudGeneration = adoptedGeneration }
                     saveDefaults(meta, key: "ate.sync.v1")
 
                     func rec(_ kind: String, _ id: String, _ data: Data?, _ stamp: Double, _ del: Bool) -> SyncRecord {

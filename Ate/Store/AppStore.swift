@@ -1429,21 +1429,32 @@ final class AppStore {
                     receipt: held, ownerID: s.userID, remoteGeneration: snapshot.generation,
                     allPersonalLocalStateVerifiedEmpty: recipes.isEmpty && shopping.isEmpty)
                 switch decision {
-                case .mergeCurrentGeneration, .adoptForVerifiedEmptyLocalState,
-                     .legacyLocalStateNeedsReconciliation:
+                case .mergeCurrentGeneration, .adoptForVerifiedEmptyLocalState:
                     // Adopt, but do not persist yet: the generation is written with the rest of
                     // the metadata only once the merge publishes, so a sync that fails after
-                    // this point leaves the stored receipt exactly as it was. A device holding
-                    // no receipt is first contact, not a reset, which is what lets an upgrade
-                    // with an existing library sync at all.
+                    // this point leaves the stored receipt exactly as it was.
                     adoptedGeneration = snapshot.generation
+                case .legacyLocalStateNeedsReconciliation:
+                    // A device holding no receipt is first contact, not a reset, which is what
+                    // lets an upgrade with an existing library sync at all. The exception is
+                    // the post-reset upgrade: only clear_account_data increments the
+                    // generation, so a non-zero generation with an empty remote and a library
+                    // here and no receipt cannot be first contact. Uploading it would undo the
+                    // clear, so that one refuses.
+                    if snapshot.generation > 0 && snapshot.rows.isEmpty
+                        && !(recipes.isEmpty && shopping.isEmpty) {
+                        throw SyncError.remoteResetNeedsLocalErase
+                    }
+                    adoptedGeneration = snapshot.generation
+                case .ownerChangeNeedsReconciliation:
+                    // Cannot arise from this call site: the receipt is built with the session's
+                    // own owner, so an owner change here would mean the stored record
+                    // contradicts itself. If it ever does, refuse rather than merge one
+                    // owner's library into another account, and do not claim the account was
+                    // cleared when it was not.
+                    syncState = .failed(Self.syncInterruptedMessage)
+                    return
                 case .remoteResetNeedsLocalErase, .refuseInvalidOrRegressedGeneration:
-                    throw SyncError.remoteResetNeedsLocalErase
-                case .legacyLocalStateNeedsReconciliation where snapshot.generation > 0
-                        && snapshot.rows.isEmpty && !(recipes.isEmpty && shopping.isEmpty):
-                    // Only clear_account_data increments the generation, so a non-zero
-                    // generation with an empty remote and a library here and no receipt is a
-                    // post-reset upgrade, not first contact. Uploading it would undo the clear.
                     throw SyncError.remoteResetNeedsLocalErase
                 }
             }

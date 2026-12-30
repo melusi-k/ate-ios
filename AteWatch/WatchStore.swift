@@ -19,14 +19,24 @@ final class WatchStore: NSObject {
     private let base: URL? = (Bundle.main.object(forInfoDictionaryKey: "AteSupabaseURL") as? String).flatMap(URL.init(string:))
     private let key = (Bundle.main.object(forInfoDictionaryKey: "AteSupabasePublishableKey") as? String) ?? ""
     private let cacheURL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("watch-cache.json")
-    /// The account's data generation, last read from account_data_snapshot. Bound to the
-    /// signed-in user and cleared on sign-out. nil means "not established here yet" and
-    /// blocks the write; it is never treated as 0, which is a real generation.
-    private var generation: Int64? {
+    /// A generation is only meaningful for the account it was read under. It is stored with
+    /// its owner and read back only while that owner is the signed-in user, so a session swap
+    /// can never send one account's generation under another account's token.
+    private struct GenerationReceipt: Codable { var ownerID: String; var generation: Int64 }
+    private var receipt: GenerationReceipt? {
         didSet {
-            if let g = generation { UserDefaults.standard.set(g, forKey: "ate.watch.generation") }
+            if let r = receipt, let d = try? JSONEncoder().encode(r) { UserDefaults.standard.set(d, forKey: "ate.watch.generation") }
             else { UserDefaults.standard.removeObject(forKey: "ate.watch.generation") }
         }
+    }
+    /// The generation for the CURRENT session, or nil when this watch has not seen one.
+    private var generation: Int64? {
+        guard let receipt, receipt.ownerID == session?.userID else { return nil }
+        return receipt.generation
+    }
+    private func adopt(generation: Int64) {
+        guard let owner = session?.userID else { receipt = nil; return }
+        receipt = GenerationReceipt(ownerID: owner, generation: generation)
     }
     /// A refusal from the RPC, with the PostgREST/Postgres code so 40001 (stale generation)
     /// and 42501 (contract) can be told apart from an ordinary network failure.
@@ -40,7 +50,7 @@ final class WatchStore: NSObject {
     override init() {
         super.init()
         if let d = UserDefaults.standard.data(forKey: "ate.watch.session") { session = try? JSONDecoder().decode(WatchBridgePayload.Session.self, from: d) }
-        if let n = UserDefaults.standard.object(forKey: "ate.watch.generation") as? NSNumber { generation = n.int64Value }
+        if let d = UserDefaults.standard.data(forKey: "ate.watch.generation") { receipt = try? JSONDecoder().decode(GenerationReceipt.self, from: d) }
         if let d = try? Data(contentsOf: cacheURL), let c = try? JSONDecoder().decode(Cache.self, from: d) { recipes = c.recipes; shopping = c.shopping }
         if WCSession.isSupported() { WCSession.default.delegate = self; WCSession.default.activate() }
     }
@@ -52,6 +62,7 @@ final class WatchStore: NSObject {
         (try? writerBoundary.withEffect {
             // A session change invalidates every in-flight network result (epoch fence).
             writerBoundary.invalidateEpoch()
+            if s?.userID != session?.userID { receipt = nil }
             session = s
             UserDefaults.standard.set(s.flatMap { try? JSONEncoder().encode($0) }, forKey: "ate.watch.session")
             return true
@@ -128,7 +139,7 @@ final class WatchStore: NSObject {
     }
     func signOut() {
         try? writerBoundary.withEffect {
-            setSession(nil); recipes = []; shopping = []; generation = nil; saveCache()
+            setSession(nil); recipes = []; shopping = []; receipt = nil; saveCache()
         }
     }
 
@@ -155,7 +166,7 @@ final class WatchStore: NSObject {
         if let token = await validToken(),
            let d = try? await rpc("account_data_snapshot", base: base, body: [:], bearer: token) {
             struct GenerationOnly: Decodable { let generation: Int64 }
-            if let g = try? JSONDecoder().decode(GenerationOnly.self, from: d) { generation = g.generation }
+            if let g = try? JSONDecoder().decode(GenerationOnly.self, from: d) { adopt(generation: g.generation) }
         }
         do {
             try await writerBoundary.publishAfterToken(token: { await validToken() }, isCurrentToken: { session?.accessToken == $0 }, fetch: { token in
@@ -174,22 +185,30 @@ final class WatchStore: NSObject {
 
     func toggle(_ item: WatchShoppingItem) async {
         let (n, row) = WatchRows.toggled(item, nowMs: Int64(Date().timeIntervalSince1970 * 1000))
-        try? writerBoundary.withEffect {
-            if let i = shopping.firstIndex(where: { $0.id == item.id }) { shopping[i] = n }
-            saveCache()
+        do {
+            try writerBoundary.withEffect {
+                if let i = shopping.firstIndex(where: { $0.id == item.id }) { shopping[i] = n }
+                saveCache()
+            }
+        } catch {
+            // A refused local write must not be pushed to the server: that is exactly how the
+            // two diverge. Say so instead of swallowing it and writing anyway.
+            status = "Couldn't save that change."
+            return
         }
         WKInterfaceDevice.current().play(.click)
-        await pushToggle(row)
+        await pushToggle(row, item: n)
     }
 
     /// Writes one shopping row through put_user_recipe. The tap is already applied locally, so
     /// a refusal never loses it: the watch says so and the next refresh reconciles.
-    private func pushToggle(_ row: WatchRow, isRetryAfterReset: Bool = false) async {
+    private func pushToggle(_ row: WatchRow, item: WatchShoppingItem? = nil,
+                            isRetryAfterReset: Bool = false) async {
         guard let base, session != nil, let token = await validToken() else { return }
         if generation == nil {
             // Never write at a generation this watch has not seen. Read one first.
             await refresh()
-            guard generation != nil, !isRetryAfterReset else {
+            guard generation != nil else {
                 status = "Couldn't save that change."
                 return
             }
@@ -207,9 +226,17 @@ final class WatchStore: NSObject {
             // Cleared elsewhere. Adopt the new generation once and re-apply this tap; a second
             // 40001 stops visibly rather than looping.
             guard !isRetryAfterReset else { status = "Your account data changed. Refresh and try again."; return }
-            self.generation = nil
+            receipt = nil
             await refresh()
-            await pushToggle(row, isRetryAfterReset: true)
+            // refresh() publishes the server's rows over `shopping`, so the optimistic tap is
+            // gone by now. Re-apply it before retrying, or a failed retry loses the tap this
+            // path claims never to lose.
+            if let item, let i = shopping.firstIndex(where: { $0.id == item.id }) {
+                try? writerBoundary.withEffect { shopping[i] = item; saveCache() }
+            } else if let item {
+                try? writerBoundary.withEffect { shopping.append(item); saveCache() }
+            }
+            await pushToggle(row, item: item, isRetryAfterReset: true)
         } catch {
             status = "Couldn't save that change."
         }
@@ -222,7 +249,7 @@ final class WatchStore: NSObject {
         try? writerBoundary.withEffect {
             if p.signedOut { signOut() }
             if let s = p.session, s != session { setSession(s); Task { await refresh() } }
-            if let g = p.generation, g != generation { generation = g }
+            if let g = p.generation, g != generation { adopt(generation: g) }
             phoneCook = p.cook
         }
     }

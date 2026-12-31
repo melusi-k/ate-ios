@@ -85,6 +85,12 @@ enum RecipeQuality {
             }
             out += GeneratedRecipeConsistency.issues(c)
             out += GeneratedStepQuality.issues(c)
+            // Source fidelity (#510): a generated card that contradicts the pasted text it
+            // came from. Only contradictions are reported, and a source with no unit never
+            // gains one, so a faithful card is not nagged.
+            if let pasted = c.pastedSource {
+                out += IngredientSourceFidelity.gaps(source: pasted.text, ingredients: c.ingredients)
+            }
             let title = c.title.trimmingCharacters(in: .whitespacesAndNewlines)
             if title.isEmpty || title == "Untitled recipe" {
                 out.append("The generated recipe needs a specific, non-empty title.")

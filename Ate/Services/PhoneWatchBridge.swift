@@ -31,6 +31,16 @@ final class PhoneWatchBridge: NSObject {
         }
     }
 
+    /// The account's data generation, mirrored so the watch can write at the generation the
+    /// phone actually holds instead of one it guessed. nil clears it: a watch with no
+    /// generation reads a snapshot before it writes anything.
+    func update(generation: Int64?) {
+        try? writerBoundary.withEffect {
+            last.generation = generation
+            push()
+        }
+    }
+
     func update(timers: [ActiveTimer]) {
         try? writerBoundary.withEffect {
             last.cook = timers.map {

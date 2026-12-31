@@ -62,14 +62,18 @@ final class ShoppingSyncLifecycleTests: XCTestCase {
         var duringPull: (() async -> Void)?
         var rows: [SyncRecord] = []
         var failure: Error?
-        func pull(session: AuthSession) async throws -> [SyncRecord] {
+        var generation: Int64 = 0
+        var usedGeneration: Int64?
+        func snapshot(session: AuthSession) async throws -> SyncSnapshot {
             pulls += 1
             let action = duringPull; duringPull = nil
             await action?()
             if let failure { throw failure }
-            return rows
+            return SyncSnapshot(generation: generation, rows: rows)
         }
-        func push(_ records: [SyncRecord], session: AuthSession) async throws { pushes += 1; pushed = records }
+        func push(_ records: [SyncRecord], generation: Int64, session: AuthSession) async throws {
+            pushes += 1; pushed = records; usedGeneration = generation
+        }
     }
     private var savedMeta: Data?
     private var savedSession: Data?

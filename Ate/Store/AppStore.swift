@@ -87,6 +87,11 @@ private struct SyncMeta: Codable {
     var shopStamps: [String: Double] = [:]
     var shopTombs: [String: Double] = [:]
     var userID: String?
+    /// The account's data generation, as last read from account_data_snapshot. Bound to
+    /// userID, never to the device: a generation learned under another account is discarded
+    /// with the rest of this record. nil means "not established yet" and blocks the push -
+    /// it must never be read as 0, because 0 is a real generation a cleared account can have.
+    var cloudGeneration: Int64?
 }
 
 struct AteDataArchive: Codable {
@@ -604,6 +609,10 @@ final class AppStore {
     let auth: AuthService?
     let sync: SyncService?
     private var meta = SyncMeta()
+    /// The account was cleared elsewhere and this device still holds a copy that cannot sync.
+    /// Set from the sync path; cleared when the user resolves it or a sync succeeds.
+    var accountClearedElsewhere = false
+
     private var recipeSnapshot: [String: RecipeCard] = [:]
     private var shopSnapshot: [String: ShoppingItem] = [:]
     private var syncTask: Task<Void, Never>?
@@ -1399,12 +1408,55 @@ final class AppStore {
                     syncState = .failed(Self.syncInterruptedMessage); return
                 }
             }
-            let remote = try await sync.pull(session: s)
+            let snapshot = try await sync.snapshot(session: s)
+            let remote = snapshot.rows
             BetaQA.shared.syncPulled(rows: remote.count)
             // The pulled snapshot publishes only while the session and writer epoch captured
             // before the await are still current.
             guard syncOwnerStillCurrent() else {
                 syncState = .failed(Self.syncInterruptedMessage); return
+            }
+            // Compare BEFORE adopting. An advance over a generation this device already held
+            // means the account was cleared elsewhere, and stale local bytes must never be
+            // stamped with the fresh generation: that would re-upload the whole pre-reset
+            // library and undo the clear. The merge and the push are refused instead.
+            var adoptedGeneration: Int64?
+            if meta.userID == s.userID {
+                let held = meta.cloudGeneration.map {
+                    AccountGenerationPolicy.Receipt(ownerID: s.userID, generation: $0)
+                }
+                let decision = AccountGenerationPolicy.decide(
+                    receipt: held, ownerID: s.userID, remoteGeneration: snapshot.generation,
+                    allPersonalLocalStateVerifiedEmpty: recipes.isEmpty && shopping.isEmpty)
+                switch decision {
+                case .mergeCurrentGeneration, .adoptForVerifiedEmptyLocalState:
+                    // Adopt, but do not persist yet: the generation is written with the rest of
+                    // the metadata only once the merge publishes, so a sync that fails after
+                    // this point leaves the stored receipt exactly as it was.
+                    adoptedGeneration = snapshot.generation
+                case .legacyLocalStateNeedsReconciliation:
+                    // A device holding no receipt is first contact, not a reset, which is what
+                    // lets an upgrade with an existing library sync at all. The exception is
+                    // the post-reset upgrade: only clear_account_data increments the
+                    // generation, so a non-zero generation with an empty remote and a library
+                    // here and no receipt cannot be first contact. Uploading it would undo the
+                    // clear, so that one refuses.
+                    if snapshot.generation > 0 && snapshot.rows.isEmpty
+                        && !(recipes.isEmpty && shopping.isEmpty) {
+                        throw SyncError.remoteResetNeedsLocalErase
+                    }
+                    adoptedGeneration = snapshot.generation
+                case .ownerChangeNeedsReconciliation:
+                    // Cannot arise from this call site: the receipt is built with the session's
+                    // own owner, so an owner change here would mean the stored record
+                    // contradicts itself. If it ever does, refuse rather than merge one
+                    // owner's library into another account, and do not claim the account was
+                    // cleared when it was not.
+                    syncState = .failed(Self.syncInterruptedMessage)
+                    return
+                case .remoteResetNeedsLocalErase, .refuseInvalidOrRegressedGeneration:
+                    throw SyncError.remoteResetNeedsLocalErase
+                }
             }
             // Validate the complete receipt before account cleanup, merge, stamps
             // or local persistence. A bad remote row must not erase a good copy.
@@ -1461,6 +1513,12 @@ final class AppStore {
                     recipeSnapshot = Dictionary(recipes.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                     shopSnapshot = Dictionary(shopping.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
                     persistRecipes(stamp: false); persistShopping(stamp: false)
+                    if let adoptedGeneration {
+                        meta.cloudGeneration = adoptedGeneration
+                        // The watch writes with the generation the phone holds; mirror it so it
+                        // never writes at one it guessed.
+                        PhoneWatchBridge.shared.update(generation: adoptedGeneration)
+                    }
                     saveDefaults(meta, key: "ate.sync.v1")
 
                     func rec(_ kind: String, _ id: String, _ data: Data?, _ stamp: Double, _ del: Bool) -> SyncRecord {
@@ -1479,7 +1537,13 @@ final class AppStore {
                 syncState = .failed(Self.syncInterruptedMessage)
                 return
             }
-            try await sync.push(out, session: s)
+            guard let generation = meta.cloudGeneration else {
+                // No established generation: read one and come back. Never assume 0.
+                syncRequestedWhileBusy = true
+                syncState = .syncing
+                return
+            }
+            try await sync.push(out, generation: generation, session: s)
             // The push landed on the server; only the local completion publish is abandoned
             // when the session or epoch moved during it.
             guard syncOwnerStillCurrent() else {
@@ -1490,6 +1554,7 @@ final class AppStore {
             // server-side conflict. Reconcile once more when we submitted rows.
             if reconcileShoppingPush && out.contains(where: { $0.kind == "shopping" }) { needsShoppingReconciliation = true }
             syncState = .synced(Date())
+            accountClearedElsewhere = false
             BetaQA.shared.syncSucceeded(pushed: out.count)
         } catch SyncError.tableMissing {
             guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
@@ -1498,6 +1563,27 @@ final class AppStore {
             } else {
                 syncState = .unavailable(SyncError.tableMissing.errorDescription ?? "")
             }
+        } catch SyncError.staleGeneration, SyncError.remoteResetNeedsLocalErase {
+            guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
+            // Fenced by a reset, either at the write (40001) or by the snapshot's own
+            // generation. Retrying at a fresh generation is exactly how a clear-all gets
+            // undone, so this stops and says so. The next launch loads the cleared account.
+            let message = SyncError.remoteResetNeedsLocalErase.errorDescription ?? Self.syncInterruptedMessage
+            syncState = .failed(message)
+            accountClearedElsewhere = true
+            // The phone now knows this copy is fenced, so the watch must not keep writing at the
+            // generation it was last told: clear it rather than leaving the wrist to discover
+            // the same reset through its own refused write.
+            PhoneWatchBridge.shared.update(generation: nil)
+            BetaQA.shared.syncFailed("account data was cleared elsewhere")
+        } catch SyncError.contractMismatch(let detail) {
+            guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
+            // The server no longer accepts this write path. That is a version problem, not a
+            // session problem, and it must be visible rather than silent.
+            let message = SyncError.contractMismatch(detail).errorDescription ?? "Ate needs an update before it can sync."
+            syncState = .failed(message)
+            show(message, error: true, seconds: 5)
+            BetaQA.shared.syncFailed("contract mismatch")
         } catch SyncError.unauthorized {
             guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
             expireSession()
@@ -1732,6 +1818,22 @@ final class AppStore {
 
     // Internal (not private) for AppStore+JournalAccountActions.
     @discardableResult
+    /// A copy of what is on this iPhone, so the user can keep it before the local library is
+    /// replaced by the cleared account.
+    func exportLocalCopy() -> URL? {
+        StoreRecovery.exportRecovered(recipes)
+    }
+
+    /// The confirmed destructive exit from a remote clear. It is never automatic: the user is
+    /// told what happened, offered the export, and then chooses. Wiping resets the sync
+    /// metadata, so the next sync adopts the cleared account instead of refusing again.
+    func loadClearedAccount() {
+        guard wipeLocalData() else { return }
+        accountClearedElsewhere = false
+        syncState = .syncing
+        Task { await syncNow() }
+    }
+
     func wipeLocalData() -> Bool {
         performOrdinaryWrite(Self.ordinaryWriteFailureMessage) {
             InsightLifecycleStore.clearAll()

@@ -81,66 +81,103 @@ indirect enum JSONValue: Codable, Equatable {
     }
 }
 
-enum SyncError: LocalizedError {
-    case tableMissing, unauthorized, http(Int, String?)
+/// Owner-scoped consistent read: the generation and the rows it fences, taken from one
+/// server-side lock. Never assemble this from a separate generation GET plus a rows GET.
+struct SyncSnapshot: Equatable {
+    var generation: Int64
+    var rows: [SyncRecord]
+}
+
+enum SyncError: LocalizedError, Equatable {
+    case tableMissing, unauthorized
+    /// The account's data generation moved on the server (40001). The caller's rows are
+    /// stale and must be re-read before anything else is written. Never retried at the
+    /// same generation: that write is guaranteed to fail again.
+    case staleGeneration
+    /// The account was cleared on another device and this one still holds the pre-reset
+    /// library. Pushing it at the new generation would undo the clear, so the push is
+    /// refused until the user decides what to do with the local copy. This is a state, not a
+    /// transport error, and it needs a route out that actually changes something.
+    case remoteResetNeedsLocalErase
+    /// The response was lost or unreadable, so the server may or may not have committed.
+    /// Distinct from an HTTP failure: "HTTP 0" would tell the user nothing true.
+    case outcomeUnverified(String)
+    /// The server does not have this RPC at all (PGRST202 / 404): a version mismatch, not a
+    /// session problem. 42501 is deliberately NOT folded in here, because in this contract
+    /// it also means "Authentication required", and that must stay on the unauthorized path.
+    case contractMismatch(String?)
+    case http(Int, String?)
+
     var errorDescription: String? {
         switch self {
         case .tableMissing: return "Cloud sync isn't set up on the server yet (user_recipes table missing)."
         case .unauthorized: return "Your session expired. Sign in again."
+        case .staleGeneration: return "Your account data was cleared on another device. Latest pulled."
+        case .remoteResetNeedsLocalErase: return "Your account was cleared on another device. This iPhone still holds a copy that can no longer sync. Open Account & sync to export it or replace it with the cleared account."
+        case .outcomeUnverified(let d): return "The result couldn't be confirmed" + (d.isEmpty ? "." : ": \(d)")
+        case .contractMismatch(let d): return "Ate needs an update before it can sync" + (d.map { " (\($0))" } ?? "") + "."
         case .http(let c, let detail): return "HTTP \(c)" + (detail.map { " — \($0)" } ?? "")
+        }
+    }
+
+    /// The contract's own error map, carried over without reinterpretation: 42501/401/403
+    /// stay unauthorized, and only a missing RPC becomes a contract mismatch.
+    init(_ e: ResetRPCError) {
+        switch e {
+        case .staleGeneration: self = .staleGeneration
+        case .unauthorized: self = .unauthorized
+        case .contractMissing: self = .contractMismatch(nil)
+        case .invalidRequest(let d): self = .http(422, d)
+        case .outcomeUnverified(let d): self = .outcomeUnverified(d)
+        case .http(42501, _), .http(401, _), .http(403, _): self = .unauthorized
+        case .http(let c, let d): self = .http(c, d)
         }
     }
 }
 
 protocol SyncService {
-    func pull(session: AuthSession) async throws -> [SyncRecord]
-    func push(_ records: [SyncRecord], session: AuthSession) async throws
+    /// Generation and rows together, from one lock.
+    func snapshot(session: AuthSession) async throws -> SyncSnapshot
+    /// The only client write path. `generation` is the caller's view of the account's data
+    /// generation; the server rejects a stale caller instead of silently inheriting.
+    func push(_ records: [SyncRecord], generation: Int64, session: AuthSession) async throws
 }
 
 final class SupabaseSync: SyncService {
     let baseURL: URL
     let key: String
-    init(baseURL: URL, key: String) { self.baseURL = baseURL; self.key = key }
+    /// The typed RPC client for this contract, not a second one. It owns the strict
+    /// snapshot decode (a malformed row is refused, never repaired to stamp 0 or to a live
+    /// row) and the errcode map (40001 stale generation, 42501/401/403 unauthorized,
+    /// PGRST202/404 missing contract).
+    private let rpc: AccountDataResetService
 
-    private func req(_ query: [URLQueryItem], method: String, session: AuthSession, body: Data? = nil) -> URLRequest {
-        var comps = URLComponents(url: baseURL.appendingPathComponent("rest/v1/user_recipes"), resolvingAgainstBaseURL: false)!
-        comps.queryItems = query
-        var r = URLRequest(url: comps.url!)
-        r.httpMethod = method
-        r.timeoutInterval = 20
-        Net.authorize(&r, key: key, bearer: session.accessToken)
-        r.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        r.httpBody = body
-        return r
+    init(baseURL: URL, key: String, rpc: AccountDataResetService? = nil) {
+        self.baseURL = baseURL
+        self.key = key
+        self.rpc = rpc ?? AccountDataResetService(baseURL: baseURL, key: key)
     }
 
-    private func check(_ data: Data, _ resp: URLResponse) throws {
-        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-        if (200..<300).contains(code) { return }
-        let text = String(decoding: data, as: UTF8.self)
-        if code == 404 || text.contains("PGRST205") || text.contains("42P01") { throw SyncError.tableMissing }
-        if code == 401 || code == 403 { throw SyncError.unauthorized }
-        // Surface PostgREST's code + message (e.g. "22P02: invalid input syntax for type bigint").
-        let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let detail = [j?["code"] as? String, j?["message"] as? String].compactMap { $0 }.joined(separator: ": ")
-        throw SyncError.http(code, detail.isEmpty ? nil : String(detail.prefix(160)))
+    func snapshot(session: AuthSession) async throws -> SyncSnapshot {
+        do {
+            let snap = try await rpc.snapshot(session: session)
+            return SyncSnapshot(generation: snap.generation, rows: snap.rows)
+        } catch let e as ResetRPCError { throw SyncError(e) }
     }
 
-    func pull(session: AuthSession) async throws -> [SyncRecord] {
-        let r = req([URLQueryItem(name: "select", value: "user_id,kind,id,data,updated_at,deleted"),
-                     URLQueryItem(name: "user_id", value: "eq.\(session.userID)")], method: "GET", session: session)
-        let (data, resp) = try await Net.data(for: r)
-        try check(data, resp)
-        return try JSONDecoder().decode([SyncRecord].self, from: data)
-    }
-
-    func push(_ records: [SyncRecord], session: AuthSession) async throws {
+    /// One put_user_recipe per row, in order. A tombstone is a row with deleted = true and
+    /// data = null, which the function accepts. The first refusal stops the push; earlier
+    /// rows stay written and converge on the next merge, which is why the caller keeps the
+    /// generation it used rather than inventing a receipt for the batch.
+    func push(_ records: [SyncRecord], generation: Int64, session: AuthSession) async throws {
         guard !records.isEmpty else { return }
-        var r = req([URLQueryItem(name: "on_conflict", value: "user_id,kind,id")], method: "POST", session: session,
-                    body: try JSONEncoder().encode(records))
-        r.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer")
-        let (data, resp) = try await Net.data(for: r)
-        try check(data, resp)
+        for rec in records {
+            do {
+                try await rpc.putRecipe(session: session, callerGeneration: generation,
+                                        kind: rec.kind, id: rec.id, data: rec.data?.raw,
+                                        updatedAt: rec.updated_at, deleted: rec.deleted)
+            } catch let e as ResetRPCError { throw SyncError(e) }
+        }
     }
 }
 
@@ -156,13 +193,17 @@ final class MockSync: SyncService {
         if ProcessInfo.processInfo.arguments.contains("-qaResetServer") { try? FileManager.default.removeItem(at: Self.file); rows = [:] }
     }
     private var down: Bool { ProcessInfo.processInfo.arguments.contains("-qaBackendDown") }
-    func pull(session: AuthSession) async throws -> [SyncRecord] {
+    func snapshot(session: AuthSession) async throws -> SyncSnapshot {
         if down { throw SyncError.http(503, "Service unavailable") }
         // Per-user like the real table (RLS + user_id filter); a shared bag leaked account A into B (test30).
-        return rows.values.filter { $0.user_id == session.userID }
+        return SyncSnapshot(generation: mockGeneration, rows: rows.values.filter { $0.user_id == session.userID })
     }
-    func push(_ records: [SyncRecord], session: AuthSession) async throws {
+    /// The mock accepts any generation: the RPC's fencing is server behaviour, covered by
+    /// the backend e2e, not by the in-memory UI server.
+    var mockGeneration: Int64 = 0
+    func push(_ records: [SyncRecord], generation: Int64, session: AuthSession) async throws {
         if down { throw SyncError.http(503, "Service unavailable") }
+        mockGeneration = generation
         pushCount += 1
         for r in records { rows["\(r.user_id)/\(r.kind)/\(r.id)"] = r }
         if AppConfig.qaPersistServer { try? JSONEncoder().encode(rows).write(to: Self.file) }

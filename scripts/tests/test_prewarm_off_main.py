@@ -75,7 +75,16 @@ class PrewarmOffMainTests(unittest.TestCase):
         # the merged head adds the 2 cook-stall diagnostics cases plus the 3 above: 1354+2+3=1359.
         total=sum((ROOT/'AteTests'/f).read_text().count('func test') for f in __import__('os').listdir(ROOT/'AteTests') if f.endswith('.swift'))
         # CookPlan cancel-dismiss slice adds 4 CookPlanCancelDismissTests cases: 1359+4=1363.
-        self.assertEqual(total,1359+4,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss cases')
+        # The put_user_recipe transport slice adds 6 SyncGenerationFenceTests cases:
+        #   testGenerationAdvanceRefusesThePushAndKeepsTheHeldReceipt,
+        #   testSameGenerationPushesAtTheHeldGeneration,
+        #   testLocalDeleteReachesThePushAsATombstoneWithNoPayload,
+        #   testErrorMappingKeepsAuthenticationOutOfTheContractMessage,
+        #   testNoReceiptPostResetUpgradeRefusesInsteadOfUploadingTheLibrary,
+        #   testNoReceiptEmptyLibraryIsFirstContactAndIsNotReportedAsAReset
+        # 1363+6=1369. The two added cases are the ones the exhaustive-switch fix made
+        # reachable: the post-reset upgrade refusal, and first contact on the same shape.
+        self.assertEqual(total,1359+4+6,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence cases')
         # Era composition (merged with the cook-stall era): both imports, and the newer
         # prewarm restore nested innermost wherever both restores appear (newest strips first).
         for gf in ['scripts/tests/test_canonical_goals_property_wait.py',

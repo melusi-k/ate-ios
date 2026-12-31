@@ -101,6 +101,10 @@ jobs:
           head -40 "$big"
           echo "--- tail"
           tail -120 "$big"
+          echo "== the sampled process main-thread stack"
+          awk '/com.apple.main-thread/{flag=1} flag{print; n++} n>70{exit}' "$big" || true
+          echo "== heaviest stack section"
+          awk '/Heaviest stack for the main thread/{flag=1} flag{print; n++} n>40{exit}' "$big" || true
           echo "== a readable copy of the largest screenshot"
           shot=$(find out -type f -name '*.png' -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
           echo "shot: $shot"

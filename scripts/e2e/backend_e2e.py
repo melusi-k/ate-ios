@@ -322,9 +322,39 @@ def rows_for(uid, ids, res):
     return out
 
 
+def generation(ctx, token):
+    """The caller's current account generation, read the way the app reads it."""
+    code, j = http("POST", f"{URL}/rest/v1/rpc/account_data_snapshot", ctx.anon_h(token), {})
+    expect(code == 200, "snapshot for generation", code, j)
+    gen = (j or {}).get("generation")
+    expect(isinstance(gen, int) and gen >= 0, "snapshot generation", code, j)
+    return gen
+
+
 def upsert(ctx, token, rows):
-    h = {**ctx.anon_h(token), "Prefer": "resolution=merge-duplicates,return=minimal"}
-    return http("POST", f"{URL}/rest/v1/user_recipes?on_conflict=user_id,kind,id", h, rows)
+    """Write through put_user_recipe, one row per call, exactly like the app.
+
+    The direct table write is revoked in production (42501), which is why the app moved
+    to this RPC. The harness follows it so the nightly proves the path users actually
+    take. The caller's generation is explicit: a stale caller is refused server-side
+    with 40001 rather than silently writing into a cleared account.
+    """
+    if not rows:
+        return 204, None
+    gen = generation(ctx, token)
+    code, j = 204, None
+    for r in rows:
+        code, j = http("POST", f"{URL}/rest/v1/rpc/put_user_recipe", ctx.anon_h(token), {
+            "p_caller_generation": gen,
+            "p_kind": r["kind"],
+            "p_id": r["id"],
+            "p_data": r.get("data"),
+            "p_updated_at": r["updated_at"],
+            "p_deleted": r["deleted"],
+        })
+        if code not in (200, 204):
+            return code, j
+    return code, j
 
 
 def pull(ctx, token, uid):
@@ -418,10 +448,15 @@ def t_sync(ctx):
         again = merge({"data": res["data"], "stamps": res["stamps"], "tombstones": res["tombstones"]}, list(after.values()))
         assert not again["push"] and not again["pushDeletes"], f"{sc['name']} second sync not a no-op"
         notes.append(sc["name"])
-    # duplicate id in one batch must fail cleanly (PostgREST 21000) rather than corrupt
-    code, _ = upsert(ctx, dev_a, [{"user_id": u["id"], "kind": "recipe", "id": "dup", "data": {"v": 1}, "updated_at": 1, "deleted": False}] * 2)
-    expect(code >= 400, "duplicate ids in one batch accepted", code)
-    return f"{len(notes)} fixture scenarios converge across two clients (LWW, tombstones, idempotent re-push, stale refs); in-batch dup id rejected"
+    # the same id pushed twice collapses to one row with the later write, not a duplicate.
+    # (A single PostgREST batch could fail this with 21000; through put_user_recipe each
+    # row is its own call, so the property to hold is convergence, not a rejection.)
+    code, _ = upsert(ctx, dev_a, [{"user_id": u["id"], "kind": "recipe", "id": "dup", "data": {"v": 1}, "updated_at": 1, "deleted": False},
+                                  {"user_id": u["id"], "kind": "recipe", "id": "dup", "data": {"v": 2}, "updated_at": 2, "deleted": False}])
+    expect(code in (200, 204), "duplicate id push", code)
+    dups = [r for r in pull(ctx, dev_a, u["id"]) if r["id"] == "dup"]
+    assert len(dups) == 1 and dups[0]["data"] == {"v": 2}, f"dup rows {dups}"
+    return f"{len(notes)} fixture scenarios converge across two clients (LWW, tombstones, idempotent re-push, stale refs); a repeat id in one push collapses to one row"
 
 
 SAMPLE = {"title": "E2E Chakalaka", "description": "CI share check", "servings": 4, "timeMinutes": 30, "tags": ["ci"],

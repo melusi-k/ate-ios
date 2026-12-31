@@ -2,6 +2,7 @@
 Hard asserts = must hold; `ctx.findings` collects open, non-blocking findings for the review doc."""
 import json, uuid
 from backend_e2e import http, URL, REF, upsert, expect  # noqa: E402
+from backend_e2e import pull  # noqa: E402
 
 def sql(ctx, q):
     code, j = http("POST", f"https://api.supabase.com/v1/projects/{REF}/database/query", ctx.mgmt, {"query": q})
@@ -46,13 +47,17 @@ def t_other_user(ctx):
     expect(code in (200, 204) and not j, "other user UPDATE affected rows", code)
     code, j = http("DELETE", f"{URL}/rest/v1/user_recipes?user_id=eq.{a['id']}", h)
     expect(not j, "other user DELETE affected rows", code)
+    # put_user_recipe derives the owner from auth.uid(), so a spoofed user_id can't be
+    # refused by RLS any more - the row must land on the writer and never on the named user.
     code, j = upsert(ctx, tb, [{"user_id": a["id"], "kind": "recipe", "id": "spoof", "data": {}, "updated_at": 1, "deleted": False}])
-    expect(code in (401, 403), "insert as another user_id", code)
+    expect(code in (200, 204), "spoof write through the RPC", code, j)
+    expect(any(r["id"] == "spoof" for r in pull(ctx, tb, b["id"])), "spoof write did not land on the writer")
+    expect(not any(r["id"] == "spoof" for r in pull(ctx, ta, a["id"])), "spoof write landed on the named user")
     code, j = http("POST", f"{URL}/rest/v1/qa_results", ctx.anon_h(tb), {"user_id": b["id"], "build": "x", "item_id": "x", "status": "pass", "source": "ci"})
     expect(code in (401, 403), "user wrote a source=ci QA row", code)
     code, j = http("GET", f"{URL}/rest/v1/user_recipes?select=data&user_id=eq.{a['id']}", ctx.anon_h(ta))
     assert j and j[0]["data"] == {"t": 1}, f"owner row changed: {j}"
-    return "other-user token can't read, update, delete, spoof user_id, or write ci QA rows"
+    return "other-user token can't read, update or delete the owner's rows, a spoofed user_id lands on the writer, and it can't write ci QA rows"
 
 def t_functions(ctx):
     f = f"{URL}/functions/v1"

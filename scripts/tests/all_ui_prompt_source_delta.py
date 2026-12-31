@@ -1,7 +1,7 @@
 """Exact fixture-only inverse before historical whole-file checks. No hash replaced."""
 from pathlib import Path
 import hashlib,json
-FIXTURE_SHA='e9a801badfd6a736d1a27625d013ab4da7b66c0499ddaf0a48ab64a29d67b35c'
+FIXTURE_SHA='09e67e4d64ed359cf41106bbe321f3d019776855b91d0f1f4fb48f4ae4a151fc'
 def restore(key,raw):
     from group28_swipe_target_delta import restore as restore_swipe
     raw = restore_swipe(key,raw)

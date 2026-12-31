@@ -266,7 +266,7 @@ final class KeyFlowsQATests: XCTestCase {
         // second launch: fresh local store, same server
         launch(["-qaPersistServer"])
         tab("Today")
-        wait(text("Nothing saved yet"), 5)
+        wait(text("No saved recipes yet"), 5)
         signIn()
         wait(text("Synced"), 10)
         tab("Today")

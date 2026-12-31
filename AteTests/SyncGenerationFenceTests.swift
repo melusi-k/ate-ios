@@ -154,17 +154,16 @@ final class SyncGenerationFenceTests: XCTestCase {
     /// Deletes ride the same push as tombstones: deleted = true and no payload. That is the
     /// shape put_user_recipe accepts, and losing it would make deletes reappear.
     func testLocalDeleteReachesThePushAsATombstoneWithNoPayload() async {
-        seedHeldGeneration(0)
+        // The store loads its sync metadata once, in init. Seeding a tombstone after make()
+        // writes to UserDefaults and changes nothing the store can see, which is how this test
+        // came to assert a tombstone while proving none was produced. Seed before the store.
+        seedTombstone(id: "gone", stamp: 2_000)
         let transport = FencedSync()
         let store = make(transport)
-        store.recipes = [RecipeCard(id: "gone", title: "Delete me")]
+        store.recipes = []
         transport.snapshotGeneration = 0
         transport.rows = [SyncRecord(user_id: "owner-a", kind: "recipe", id: "gone",
                                      data: nil, updated_at: 1_000, deleted: true)]
-        store.recipes = []
-        // A delete is recorded as a tombstone stamp. Seeding one newer than the server's row is
-        // what makes the merge produce a pushDelete, which is the path this test is about.
-        seedTombstone(id: "gone", stamp: 2_000)
 
         await store.syncNow()
 

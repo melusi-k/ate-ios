@@ -91,32 +91,15 @@ jobs:
                   print(f"  {p.stat().st_size}B {p}")
           PY
 
-      - name: Report text-ish attachments
+      - name: Report the sampled main-thread stack
         run: |
           set -euo pipefail
-          echo "== largest text file: head and tail"
           big=$(find out -type f \( -name '*.txt' -o -name '*.log' \) -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
-          echo "file: $big"
-          echo "--- head"
-          head -40 "$big"
-          echo "--- tail"
-          tail -120 "$big"
-          echo "== the sampled process main-thread stack"
-          awk '/com.apple.main-thread/{flag=1} flag{print; n++} n>70{exit}' "$big" || true
-          echo "== heaviest stack section"
-          awk '/Heaviest stack for the main thread/{flag=1} flag{print; n++} n>40{exit}' "$big" || true
-          echo "== a readable copy of the largest screenshot"
-          shot=$(find out -type f -name '*.png' -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
-          echo "shot: $shot"
-          if command -v convert >/dev/null 2>&1; then
-            convert "$shot" -resize 420x -quality 55 /tmp/small.jpg && ls -l /tmp/small.jpg
-            echo "BEGIN-BASE64 jpeg-small $(stat -c%s /tmp/small.jpg)B"
-            base64 -w0 /tmp/small.jpg
-            echo
-            echo "END-BASE64"
-          else
-            echo "no imagemagick; skipping the downscaled copy"
-          fi
-          echo "== names that look like attachments"
-          find out -type f -size -20M -print0 | xargs -0 -r strings -n 6 2>/dev/null \
-            | grep -E '\.(png|jpeg|jpg|heic)$|attachment' | sort -u | head -40 || true
+          echo "spindump: $big"
+          echo "== first 22 stack lines after the main thread header"
+          awk '/com.apple.main-thread/{flag=1} flag{print; n++} n>22{exit}' "$big" || true
+          echo "== heaviest stack, first 18 lines"
+          awk '/Heaviest stack for the main thread/{flag=1} flag{print; n++} n>18{exit}' "$big" || true
+          echo "== attachment names recorded by the test"
+          find out -type f -size -20M -print0 | xargs -0 -r strings -n 8 2>/dev/null \
+            | grep -E "Added attachment named|Screenshot" | sort -u | head -25 || true

@@ -94,12 +94,25 @@ jobs:
       - name: Report text-ish attachments
         run: |
           set -euo pipefail
-          echo "== small text files"
-          find out -type f \( -name '*.json' -o -name '*.txt' -o -name '*.log' \) -size -2M | head -20 | while read -r f; do
-            echo "--- $f"
-            head -c 1200 "$f"
+          echo "== largest text file: head and tail"
+          big=$(find out -type f \( -name '*.txt' -o -name '*.log' \) -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+          echo "file: $big"
+          echo "--- head"
+          head -40 "$big"
+          echo "--- tail"
+          tail -120 "$big"
+          echo "== a readable copy of the largest screenshot"
+          shot=$(find out -type f -name '*.png' -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
+          echo "shot: $shot"
+          if command -v convert >/dev/null 2>&1; then
+            convert "$shot" -resize 420x -quality 55 /tmp/small.jpg && ls -l /tmp/small.jpg
+            echo "BEGIN-BASE64 jpeg-small $(stat -c%s /tmp/small.jpg)B"
+            base64 -w0 /tmp/small.jpg
             echo
-          done
+            echo "END-BASE64"
+          else
+            echo "no imagemagick; skipping the downscaled copy"
+          fi
           echo "== names that look like attachments"
           find out -type f -size -20M -print0 | xargs -0 -r strings -n 6 2>/dev/null \
             | grep -E '\.(png|jpeg|jpg|heic)$|attachment' | sort -u | head -40 || true

@@ -84,7 +84,20 @@ class PrewarmOffMainTests(unittest.TestCase):
         #   testNoReceiptEmptyLibraryIsFirstContactAndIsNotReportedAsAReset
         # 1363+6=1369. The two added cases are the ones the exhaustive-switch fix made
         # reachable: the post-reset upgrade refusal, and first contact on the same shape.
-        self.assertEqual(total,1359+4+6,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence cases')
+        # Source fidelity (#510) adds 11 IngredientSourceFidelityTests cases:
+        #   testCarriesTheSourceWordingWhenThereIsNoConvertibleUnit,
+        #   testKeepsAContainerWordAsWritten,
+        #   testNormalisesAUnitThatConvertsCleanly,
+        #   testReadsFractionsRangesAndGramAmounts,
+        #   testEngagementCountsAreNotIngredients,
+        #   testFlagsACorruptedQuantity,
+        #   testFlagsAnInventedUnitWhereTheSourceHasNone,
+        #   testFlagsADuplicatedIngredient,
+        #   testAFaithfulCardHasNoGaps,
+        #   testEveryConvertibleAliasMapsToItsCanonicalUnit,
+        #   testAUnitlessLineNeverProducesAConvertibleUnit
+        # 1369+11=1380.
+        self.assertEqual(total,1359+4+6+11,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases')
         # Era composition (merged with the cook-stall era): both imports, and the newer
         # prewarm restore nested innermost wherever both restores appear (newest strips first).
         for gf in ['scripts/tests/test_canonical_goals_property_wait.py',

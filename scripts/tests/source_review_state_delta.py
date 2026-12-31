@@ -1,7 +1,7 @@
 """Exact imported-source review-state inverse, not a native qualification."""
 from pathlib import Path
 import hashlib,json
-FIXTURE_SHA='e117e0252a43f9cd78160437ea36adedc0bb7bb75614e222d42006ed6d7b3b18'
+FIXTURE_SHA='d849048543257a45cda3fe52c9c6fa96cb5fa8071b91302e3f09b44f37634f56'
 def restore(path,raw):
  payload=Path(__file__).with_name('source_review_state_inverse.json').read_bytes()
  assert hashlib.sha256(payload).hexdigest()==FIXTURE_SHA

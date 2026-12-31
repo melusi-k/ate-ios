@@ -3,16 +3,22 @@ name: Evidence open (diagnostic, manual)
 # Reads evidence that already exists. It never runs the app, never touches product code,
 # and never re-runs a test. It downloads one artifact from one finished run and prints
 # what is inside it, including any screenshots, so a failure can be read instead of guessed.
+#
+# Dispatch is only offered from the default branch, so this also runs on a push to the
+# throwaway diagnostic branch. The run id and artifact name default to the Explore
+# evidence for run 52869120357 and can be overridden by the dispatch inputs.
 
 on:
   workflow_dispatch:
     inputs:
       run_id:
         description: Finished workflow run id to pull the artifact from
-        required: true
+        required: false
       artifact_name:
         description: Exact artifact name to open
-        required: true
+        required: false
+  push:
+    branches: [diag/xcresult-open]
 
 permissions:
   actions: read
@@ -26,8 +32,8 @@ jobs:
       - name: Download the artifact
         env:
           GH_TOKEN: ${{ github.token }}
-          RUN_ID: ${{ inputs.run_id }}
-          ARTIFACT: ${{ inputs.artifact_name }}
+          RUN_ID: ${{ inputs.run_id || '52869120357' }}
+          ARTIFACT: ${{ inputs.artifact_name || 'explore-evidence-52869120357-1' }}
         run: |
           set -euo pipefail
           echo "run=$RUN_ID artifact=$ARTIFACT"
@@ -51,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import base64, pathlib, struct, sys
+          import base64, pathlib, struct
           root = pathlib.Path('out')
           files = [p for p in root.rglob('*') if p.is_file()]
           print(f"total files: {len(files)}")
@@ -69,11 +75,10 @@ jobs:
               elif head.startswith(jpg):
                   found.append(('jpeg', 0, 0, size, str(p)))
           print(f"images found: {len(found)}")
-          for kind, w, h, size, path in sorted(found, key=lambda x: -x[3])[:20]:
+          for kind, w, h, size, path in sorted(found, key=lambda x: -x[3])[:25]:
               print(f"  {kind} {w}x{h} {size}B {path}")
-          # Print the smallest few as base64 so they can be read without downloading.
           for kind, w, h, size, path in sorted(found, key=lambda x: x[3])[:3]:
-              if size > 400_000:
+              if size > 300_000:
                   print(f"SKIP-TOO-BIG {size}B {path}")
                   continue
               data = pathlib.Path(path).read_bytes()
@@ -81,20 +86,20 @@ jobs:
               print(base64.b64encode(data).decode())
               print("END-BASE64")
           if not found:
-              print("no image bytes found; listing text-ish files instead")
+              print("no image bytes found; listing largest files instead")
               for p in sorted(files, key=lambda x: -x.stat().st_size)[:15]:
                   print(f"  {p.stat().st_size}B {p}")
           PY
 
-      - name: Report xcresult attachment metadata as text
+      - name: Report text-ish attachments
         run: |
           set -euo pipefail
-          echo "== strings that look like attachment names"
+          echo "== small text files"
           find out -type f \( -name '*.json' -o -name '*.txt' -o -name '*.log' \) -size -2M | head -20 | while read -r f; do
             echo "--- $f"
             head -c 1200 "$f"
             echo
           done
-          echo "== binary attachment names (strings pass)"
+          echo "== names that look like attachments"
           find out -type f -size -20M -print0 | xargs -0 -r strings -n 6 2>/dev/null \
             | grep -E '\.(png|jpeg|jpg|heic)$|attachment' | sort -u | head -40 || true

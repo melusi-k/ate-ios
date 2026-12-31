@@ -1,0 +1,100 @@
+name: Evidence open (diagnostic, manual)
+
+# Reads evidence that already exists. It never runs the app, never touches product code,
+# and never re-runs a test. It downloads one artifact from one finished run and prints
+# what is inside it, including any screenshots, so a failure can be read instead of guessed.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Finished workflow run id to pull the artifact from
+        required: true
+      artifact_name:
+        description: Exact artifact name to open
+        required: true
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download the artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+          ARTIFACT: ${{ inputs.artifact_name }}
+        run: |
+          set -euo pipefail
+          echo "run=$RUN_ID artifact=$ARTIFACT"
+          gh api "repos/${{ github.repository }}/actions/runs/$RUN_ID/artifacts" --paginate \
+            --jq '.artifacts[] | "\(.id)\t\(.name)\t\(.size_in_bytes)\t\(.expired)"' > artifacts.tsv
+          cat artifacts.tsv
+          id=$(awk -F'\t' -v n="$ARTIFACT" '$2==n {print $1}' artifacts.tsv | head -1)
+          if [ -z "${id:-}" ]; then
+            echo "::error::artifact not found by exact name: $ARTIFACT"
+            exit 1
+          fi
+          echo "artifact id $id"
+          gh api "repos/${{ github.repository }}/actions/artifacts/$id/zip" > evidence.zip
+          ls -l evidence.zip
+          mkdir -p out
+          unzip -o -q evidence.zip -d out
+          echo "== file listing (largest first)"
+          find out -type f -printf '%10s  %p\n' | sort -rn | head -40
+
+      - name: Report images and attachments
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64, pathlib, struct, sys
+          root = pathlib.Path('out')
+          files = [p for p in root.rglob('*') if p.is_file()]
+          print(f"total files: {len(files)}")
+          png, jpg = b'\x89PNG\r\n\x1a\n', b'\xff\xd8\xff'
+          found = []
+          for p in files:
+              try:
+                  head = p.open('rb').read(32)
+              except OSError:
+                  continue
+              size = p.stat().st_size
+              if head.startswith(png):
+                  w, h = struct.unpack('>II', head[16:24]) if len(head) >= 24 else (0, 0)
+                  found.append(('png', w, h, size, str(p)))
+              elif head.startswith(jpg):
+                  found.append(('jpeg', 0, 0, size, str(p)))
+          print(f"images found: {len(found)}")
+          for kind, w, h, size, path in sorted(found, key=lambda x: -x[3])[:20]:
+              print(f"  {kind} {w}x{h} {size}B {path}")
+          # Print the smallest few as base64 so they can be read without downloading.
+          for kind, w, h, size, path in sorted(found, key=lambda x: x[3])[:3]:
+              if size > 400_000:
+                  print(f"SKIP-TOO-BIG {size}B {path}")
+                  continue
+              data = pathlib.Path(path).read_bytes()
+              print(f"BEGIN-BASE64 {kind} {size}B {path}")
+              print(base64.b64encode(data).decode())
+              print("END-BASE64")
+          if not found:
+              print("no image bytes found; listing text-ish files instead")
+              for p in sorted(files, key=lambda x: -x.stat().st_size)[:15]:
+                  print(f"  {p.stat().st_size}B {p}")
+          PY
+
+      - name: Report xcresult attachment metadata as text
+        run: |
+          set -euo pipefail
+          echo "== strings that look like attachment names"
+          find out -type f \( -name '*.json' -o -name '*.txt' -o -name '*.log' \) -size -2M | head -20 | while read -r f; do
+            echo "--- $f"
+            head -c 1200 "$f"
+            echo
+          done
+          echo "== binary attachment names (strings pass)"
+          find out -type f -size -20M -print0 | xargs -0 -r strings -n 6 2>/dev/null \
+            | grep -E '\.(png|jpeg|jpg|heic)$|attachment' | sort -u | head -40 || true

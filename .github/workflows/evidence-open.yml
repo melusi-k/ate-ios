@@ -96,8 +96,8 @@ jobs:
           set -euo pipefail
           big=$(find out -type f \( -name '*.txt' -o -name '*.log' \) -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
           echo "spindump: $big"
-          echo "== first 22 stack lines after the main thread header"
-          awk '/com.apple.main-thread/{flag=1} flag{print; n++} n>22{exit}' "$big" || true
+          echo "== deepest frames of the main thread (lines 18 to 64)"
+          awk '/com.apple.main-thread/{flag=1} flag{n++; if (n>18 && n<=64) print}' "$big" || true
           echo "== heaviest stack, first 18 lines"
           awk '/Heaviest stack for the main thread/{flag=1} flag{print; n++} n>18{exit}' "$big" || true
           echo "== attachment names recorded by the test"

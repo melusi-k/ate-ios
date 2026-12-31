@@ -68,7 +68,7 @@ class Group28SamplesTests(unittest.TestCase):
         self.assertEqual(restored, c['old'])
         self.assertEqual(hashlib.sha256(restored.encode()).hexdigest(), c['parent_sha256'])
 
-FIXTURE_SHA = '2b036a90653507ebb1b1fea1af1d8ea69bd33e0aeb71ac1c58852bdbdb4efe33'
+FIXTURE_SHA = '4f60a63696dfddd404c9921cf7ef4af77e8b0190aecffaac33bda794c78aecfc'
 
 class SampleFailureTests(unittest.TestCase):
     def test_missing_pid_and_sample_error_remain_evidence(self):

@@ -57,6 +57,21 @@ enum IngredientSourceFidelity {
     /// "1,204 likes" must never become 1204 of anything.
     static let engagementMarkers: Set<String> = ["likes", "like", "comments", "comment", "shares", "share", "views", "followers"]
 
+    /// A four-digit number in this range is a year, not an amount. "May 1, 2026" is a date
+    /// label, so a caption dated 2026 must never be nagged for using 2026 of anything.
+    /// Data, like the other rules: the range can be read and changed here.
+    static let yearRange: ClosedRange<Int> = 1900...2099
+
+    /// What makes a number part of a date rather than an amount: "2026-05-01" is a label,
+    /// not 2026 of anything.
+    static let dateSeparators: Set<Character> = ["-", "/", "."]
+
+    /// An ingredient's name ends at the first sentence break. Without this, a line like
+    /// "2 tsp curry powder. Fry onion 5 minutes" carries the method into the name, and the
+    /// onion named in the method is then counted as a second list entry. An ingredient
+    /// named in the method is not an ingredient added to the list.
+    static let nameTerminators: Set<Character> = [".", "!", ";"]
+
     /// Parse one source line, or nil when the line states no quantity at all.
     ///
     /// Deliberately narrow: it reads a leading number, then at most one measure word, then
@@ -76,6 +91,15 @@ enum IngredientSourceFidelity {
             scalars = scalars.dropFirst()
         }
         guard let quantity = decimal(numberText) else { return nil }
+        // A year is a date label, not a quantity (yearRange). A whole date is a label only,
+        // but a caption like "May 1, 2026: You need 2 onions" still lists its ingredients
+        // after the date, so parsing continues at the next number rather than dropping them.
+        if let whole = Int(numberText), yearRange.contains(whole) {
+            if let next = scalars.first, dateSeparators.contains(next),
+               scalars.dropFirst().first?.isNumber == true { return nil }
+            guard let digit = scalars.firstIndex(where: { $0.isNumber }) else { return nil }
+            return parse(String(scalars[digit...]))
+        }
 
         let remainder = scalars.trimmingCharacters(in: .whitespaces)
         guard !remainder.isEmpty else { return nil }
@@ -87,17 +111,15 @@ enum IngredientSourceFidelity {
         if engagementMarkers.contains(firstLower) { return nil }
 
         if let rule = convertibleUnits.first(where: { $0.aliases.contains(firstLower) }) {
-            let name = words.dropFirst().joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,.;:"))
-            guard !name.isEmpty else { return nil }
+            guard let name = ingredientName(words.dropFirst()) else { return nil }
             return .init(quantity: quantity, convertibleUnit: rule.canonical, carriedUnit: nil, name: name)
         }
         if carriedContainers.contains(firstLower) {
-            let name = words.dropFirst().joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,.;:"))
-            guard !name.isEmpty else { return nil }
+            guard let name = ingredientName(words.dropFirst()) else { return nil }
             return .init(quantity: quantity, convertibleUnit: nil, carriedUnit: firstLower, name: name)
         }
         // No unit at all: the wording after the number is the name, and no unit is invented.
-        let name = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " ,.;:"))
+        guard let name = ingredientName(words[...]) else { return nil }
         return .init(quantity: quantity, convertibleUnit: nil, carriedUnit: nil, name: name)
     }
 
@@ -146,6 +168,14 @@ enum IngredientSourceFidelity {
             }
         }
         return gaps
+    }
+
+    /// The ingredient's own name, cut at the first sentence break (nameTerminators).
+    private static func ingredientName(_ words: ArraySlice<String>) -> String? {
+        let joined = words.joined(separator: " ")
+        let end = joined.firstIndex(where: { nameTerminators.contains($0) }) ?? joined.endIndex
+        let name = String(joined[..<end]).trimmingCharacters(in: CharacterSet(charactersIn: " ,.;:"))
+        return name.isEmpty ? nil : name
     }
 
     private static func sameIngredient(_ cardName: String, _ sourceName: String) -> Bool {

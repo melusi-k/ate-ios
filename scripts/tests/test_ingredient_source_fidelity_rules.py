@@ -12,6 +12,9 @@ What it pins
    normalised into a measure they are not.
 4. The Swift keeps the no-invention rule, its gap message, and the carried wording.
 5. The owner's two examples ("2 onions", "1 tin baked beans") stay pinned in the Swift tests.
+6. A year is a date label, not a quantity (the F1 caption is dated 2026), and an ingredient
+   named in the method is not a second list entry. Both are rules in the table, each with a
+   Swift fixture, so neither can be fixed once and quietly lost.
 """
 import re
 import unittest
@@ -79,6 +82,28 @@ class IngredientSourceFidelityRules(unittest.TestCase):
     def test_swift_keeps_the_no_invention_rule(self):
         self.assertIn("no unit for", self.source, "the no-invention gap message is gone")
         self.assertIn("carriedUnit", self.source, "the source wording would be lost")
+
+    def test_a_year_is_never_a_quantity(self):
+        # The F1 caption is dated "May 1, 2026". Reading the year as an amount makes a
+        # faithful card ask to use 2026 onions. The rule is data, and parse() must consult it.
+        self.assertRegex(
+            self.source,
+            r"static let yearRange: ClosedRange<Int> = 1900\.\.\.2099",
+            "the year rule is gone: a four-digit year would parse as a quantity",
+        )
+        self.assertIn("yearRange.contains", self.source, "the year rule is declared but never consulted")
+        self.assertIn("2026", self.tests, "no Swift fixture pins the year case")
+
+    def test_a_method_mention_is_not_a_second_list_entry(self):
+        # "2 tsp curry powder. Fry onion 5 minutes" must name curry powder only, or the onion
+        # in the method makes the card's single onion a duplicate.
+        self.assertRegex(
+            self.source,
+            r"static let nameTerminators: Set<Character> = \[",
+            "the name-terminator rule is gone: method text would join an ingredient name",
+        )
+        self.assertIn("nameTerminators.contains", self.source, "the terminator rule is declared but never consulted")
+        self.assertIn("Fry onion", self.tests, "no Swift fixture pins the method-mention case")
 
     def test_owner_examples_stay_pinned(self):
         for example in ("2 onions", "1 tin baked beans"):

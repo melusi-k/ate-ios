@@ -97,7 +97,12 @@ class PrewarmOffMainTests(unittest.TestCase):
         #   testEveryConvertibleAliasMapsToItsCanonicalUnit,
         #   testAUnitlessLineNeverProducesAConvertibleUnit
         # 1369+11=1380.
-        self.assertEqual(total,1359+4+6+11,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases')
+        # The two false positives the F1 fixture caught add two more IngredientSourceFidelityTests
+        # cases, one per rule, so neither can come back unnoticed:
+        #   testAYearIsNotAQuantity,
+        #   testAMethodMentionIsNotASecondListEntry
+        # 1380+2=1382.
+        self.assertEqual(total,1359+4+6+11+2,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases')
         # Era composition (merged with the cook-stall era): both imports, and the newer
         # prewarm restore nested innermost wherever both restores appear (newest strips first).
         for gf in ['scripts/tests/test_canonical_goals_property_wait.py',

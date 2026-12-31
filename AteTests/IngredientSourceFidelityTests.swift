@@ -49,6 +49,23 @@ final class IngredientSourceFidelityTests: XCTestCase {
         XCTAssertEqual(IngredientSourceFidelity.parse("400 g chopped tomatoes")?.convertibleUnit, "g")
     }
 
+    func testAYearIsNotAQuantity() {
+        // "May 1, 2026" is a date label. Reading the year as an amount nags a faithful card.
+        XCTAssertNil(IngredientSourceFidelity.parse("2026: Chakalaka"), "a year is not a quantity")
+        XCTAssertNil(IngredientSourceFidelity.parse("2026 goals"), "a four-digit year is never an amount")
+        XCTAssertEqual(IngredientSourceFidelity.parse("400 g chopped tomatoes")?.quantity, 400,
+                       "a real gram amount still parses")
+    }
+
+    func testAMethodMentionIsNotASecondListEntry() {
+        // The method names the onion. That mention must not join another ingredient's name,
+        // or the card's single onion is counted twice and the card is nagged for a duplicate.
+        let curry = IngredientSourceFidelity.parse("2 tsp curry powder. Fry onion 5 minutes")
+        XCTAssertEqual(curry?.name, "curry powder", "the method sentence must not join the name")
+        XCTAssertEqual(curry?.convertibleUnit, "tsp")
+        XCTAssertEqual(curry?.quantity, 2)
+    }
+
     func testEngagementCountsAreNotIngredients() {
         XCTAssertNil(IngredientSourceFidelity.parse("1,204 likes"), "a like count must never become a quantity")
         XCTAssertNil(IngredientSourceFidelity.parse("40 comments"))

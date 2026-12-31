@@ -58,7 +58,7 @@
     "scripts/tests/source_review_state_inverse.json": "e117e0252a43f9cd78160437ea36adedc0bb7bb75614e222d42006ed6d7b3b18",
     "scripts/tests/cookplan_cancel_journey_inverse.json": "393cd0c3d17ab1579603f6c4c21b011d1a850a439e9246ad8fa00579710d7fba",
     "scripts/tests/suggest_review_buttons_inverse.json": "d06e156ccb03dfbb9304cebbee542e7bd0ca4360d4373de6d9471fc439638186",
-    "scripts/tests/all_ui_prompt_source_inverse.json": "e9a801badfd6a736d1a27625d013ab4da7b66c0499ddaf0a48ab64a29d67b35c",
+    "scripts/tests/all_ui_prompt_source_inverse.json": "09e67e4d64ed359cf41106bbe321f3d019776855b91d0f1f4fb48f4ae4a151fc",
     "scripts/tests/row_metadata_style_inverse.json": "09c03406e5725f08ef76255b82ed64e2aed9fc75563eee2870da7970a7c1b5bf",
     "scripts/tests/journal_delete_snapshot_inverse.json": "60f57c499893d4ab60048aae61e64f60187c5d679c6e523ae269d2deeab4dd4e",
     "scripts/tests/ui_fixture_title_inverse.json": "471c1fd77148443feab4d32914dcb4f0093c04fdf0232a52ca90c6128fe26ed2",

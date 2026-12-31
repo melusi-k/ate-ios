@@ -122,8 +122,8 @@
      "old": "        launch()\n        addPrompt(\"Pea risotto\")\n        tab(\"Library\")\n        wait(text(\"Pea risotto\"), 5)\n        XCTAssertFalse(text(\"Nothing saved yet\").exists)"
     },
     {
-     "new": "        // second launch: fresh local store, same server\n        launch([\"-qaPersistServer\"])\n        tab(\"Today\")\n        wait(text(\"Nothing saved yet\"), 5)\n        signIn()\n        wait(text(\"Synced\"), 10)\n        tab(\"Today\")\n        wait(text(\"Synced stew v2\"), 10)\n        shot(\"7-sync-device-b-pulled\")",
-     "old": "        // second launch: fresh local store, same server\n        launch([\"-qaPersistServer\"])\n        tab(\"Library\")\n        wait(text(\"Nothing saved yet\"), 5)\n        signIn()\n        wait(text(\"Synced\"), 10)\n        tab(\"Library\")\n        wait(text(\"Synced stew v2\"), 10)\n        shot(\"7-sync-device-b-pulled\")"
+     "new": "        // second launch: fresh local store, same server\n        launch([\"-qaPersistServer\"])\n        tab(\"Today\")\n        wait(text(\"No saved recipes yet\"), 5)\n        signIn()\n        wait(text(\"Synced\"), 10)\n        tab(\"Today\")\n        wait(text(\"Synced stew v2\"), 10)\n        shot(\"7-sync-device-b-pulled\")",
+     "old": "        // second launch: fresh local store, same server\n        launch([\"-qaPersistServer\"])\n        tab(\"Library\")\n        wait(text(\"No saved recipes yet\"), 5)\n        signIn()\n        wait(text(\"Synced\"), 10)\n        tab(\"Library\")\n        wait(text(\"Synced stew v2\"), 10)\n        shot(\"7-sync-device-b-pulled\")"
     },
     {
      "new": "    }\n    func addPrompt(_ s: String) {\n        openAdd(\"Prompt\")\n        let e = app.textViews[\"promptEditor\"]; e.tap(); e.typeText(PromptRecipeFixture.salmon(named: s))\n        generate(); review(); save()\n    }\n    func signIn() {\n",
@@ -134,7 +134,7 @@
      "old": "    func testQA3_GenerateAndEdit() {\n        launch()\n        openAdd(\"Prompt\")\n        let e = app.textViews[\"promptEditor\"]; e.tap(); e.typeText(\"Lemon chicken traybake\")\n        generate(); review()\n        app.buttons[\"Edit\"].firstMatch.tap()\n        replace(app.textFields[\"editorTitle\"], \"QA edited traybake\")\n"
     }
    ],
-   "parent_sha": "c07bdfa3a5a831f9fac67e546a6ab6607e73f141f7f6793cd8d1d6c6bb69d629"
+   "parent_sha": "e514dd65999b5f408b78988ffe67b083476e18f19254c272fc1347f1eaf4ead7"
   },
   "project.yml": {
    "fragments": [

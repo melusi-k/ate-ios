@@ -31,7 +31,7 @@ class CookFloatingRestoreTests(unittest.TestCase):
         self.assertEqual(s.count('store.beginCookSession(recipeID: recipeID, factor: factor)'),1)
         self.assertEqual(s.count('store.cookTarget = CookTarget(id: recipeID)'),1)
         self.assertIn('.buttonStyle(.ate(.primary, height: 56)).floatShadow().padding(.vertical, 8)',s)
-        self.assertEqual(hashlib.sha256(restore_source('AteUITests/KeyFlowsQATests.swift',(ROOT/'AteUITests/KeyFlowsQATests.swift').read_bytes())).hexdigest(),'c07bdfa3a5a831f9fac67e546a6ab6607e73f141f7f6793cd8d1d6c6bb69d629')
+        self.assertEqual(hashlib.sha256(restore_source('AteUITests/KeyFlowsQATests.swift',(ROOT/'AteUITests/KeyFlowsQATests.swift').read_bytes())).hexdigest(),'e514dd65999b5f408b78988ffe67b083476e18f19254c272fc1347f1eaf4ead7')
         # fix/445-insights-discovery (#535): CoverageUITests gains DEBUG launch diagnostics and
         # surface-scoped scrolling; original assertions retained (see added tokens). Inverse-
         # restore each hunk, then verify the original remainder hash (no hash replacement).

@@ -91,29 +91,24 @@ jobs:
                   print(f"  {p.stat().st_size}B {p}")
           PY
 
-      - name: Report screenshot times and print the closest three
+      - name: Print a small thumbnail of every screenshot
         run: |
           set -euo pipefail
-          echo "== every png with its modification time and size"
-          find out -type f -name '*.png' -printf '%TY-%Tm-%Td %TH:%TM:%TS  %10s  %f\n' | sort
-          echo "== attachment names with the time the test added them"
-          big=$(find out -type f \( -name '*.txt' -o -name '*.log' \) -printf '%s %p\n' | sort -rn | head -1 | cut -d' ' -f2-)
-          grep -a -E "Added attachment named" "$big" | head -30 || true
-          echo "== downscaled copies of the three largest screenshots"
           python3 -m pip install --quiet --disable-pip-version-check pillow
           python3 - <<'PY'
           import base64, io, pathlib
           from PIL import Image
-          files = sorted((p for p in pathlib.Path('out').rglob('*.png')), key=lambda p: -p.stat().st_size)[:3]
+          files = sorted(p for p in pathlib.Path('out').rglob('*.png'))
+          print(f"count: {len(files)}")
           for p in files:
               im = Image.open(p).convert('RGB')
-              w = 420
+              w = 200
               h = max(1, round(im.height * w / im.width))
               im = im.resize((w, h))
               buf = io.BytesIO()
-              im.save(buf, 'JPEG', quality=62, optimize=True)
+              im.save(buf, 'JPEG', quality=45, optimize=True)
               data = buf.getvalue()
-              print(f"BEGIN-BASE64 {p.name} {len(data)}B {w}x{h}")
+              print(f"BEGIN-THUMB {p.name} {len(data)}B")
               print(base64.b64encode(data).decode())
-              print("END-BASE64")
+              print("END-THUMB")
           PY

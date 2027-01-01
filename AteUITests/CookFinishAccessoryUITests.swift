@@ -52,8 +52,29 @@ final class CookFinishAccessoryUITests: XCTestCase {
         if landscape { XCUIDevice.shared.orientation = .landscapeLeft }
         let mini = app.buttons["cookSessionMiniPlayer"]
         XCTAssertTrue(mini.waitForExistence(timeout: 10), "Retain the actual accessory state that caused the bug")
+        // Diagnostics only (#138): record what the predicate already reads, at each evaluation,
+        // so a failing run shows the accessory across the wait instead of only at teardown. The
+        // verdict is computed exactly as before. The one added query is a cheap existence check
+        // on the accessory; there is still no hittability probe inside the wait.
+        let waitStart = Date()
         let clear = NSPredicate { _, _ in
-            finish.exists && finish.isHittable && finish.frame.height > 0 && finish.frame.maxY <= mini.frame.minY
+            let offsetMs = Int(Date().timeIntervalSince(waitStart) * 1000)
+            let finishExists = finish.exists
+            let finishHittable = finishExists ? finish.isHittable : false
+            let miniExists = mini.exists
+            var finishMaxY = -1.0
+            var miniMinY = -1.0
+            var isClear = false
+            if finishExists && finishHittable {
+                let frame = finish.frame
+                finishMaxY = frame.maxY
+                if frame.height > 0 && miniExists {
+                    miniMinY = mini.frame.minY
+                    isClear = finishMaxY <= miniMinY
+                }
+            }
+            print("QA-DIAG wait-state offset_ms=\(offsetMs) finish_exists=\(finishExists) finish_hittable=\(finishHittable) finish_maxY=\(finishMaxY) mini_exists=\(miniExists) mini_minY=\(miniMinY) clear=\(isClear)")
+            return isClear
         }
         #if DEBUG
         if !landscape { ReturnBoundaryReceipt.capture(app, phase: "cook-portrait-before-clear-query") }

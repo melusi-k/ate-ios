@@ -1,0 +1,277 @@
+{
+ "Ate/Logic/RecipePrompt.swift": {
+  "parent_sha": "9f2c216e978c8800006d8298a1f3745b5640eed71cf052cc53efe77b4382ec15",
+  "current_sha": "ff1215ed5c9e37891ec0a164beb5be61bdfe38347ae1491ea094a1bf55185d7c",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    /// The dish names an input itself supports: its own glossary hits. This is the\n    /// grounding half of `isUngroundedPromo`, not a second rule - the refusal predicate\n    /// and the dish question's choices both read it, so \"the input names a dish\" has one\n    /// definition in the app.\n    static func groundedDishes(in raw: String) -> [String] {\n        CuisineGlossary.matches(in: stripInstagramPrefix(raw)).map(\\.name)\n    }\n\n",
+    "count": 1
+   },
+   {
+    "old": "        return isPromo(c) && !hasRecipeSignals(c) && CuisineGlossary.matches(in: c).isEmpty\n",
+    "new": "        return isPromo(c) && !hasRecipeSignals(c) && groundedDishes(in: c).isEmpty\n",
+    "count": 1
+   }
+  ]
+ },
+ "Ate/Views/AddRecipeSheet.swift": {
+  "parent_sha": "03da44f456ff82db5042572f328d63edc4ca55f690131dbf5adac830179d3b3f",
+  "current_sha": "a44eece55182ef0751d73432b29b560b15a9a8751d23936aff0a1898b27c7d86",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    /// An advert or menu with no dish and no recipe content (#511). Its own message, not\n    /// missingSourceMessage: Prompt has no dish-answer step - a bare dish name is refused\n    /// by the source gate below - so this copy must not send the cook off to name it.\n    static let ungroundedPromoMessage = \"That reads as an advert or menu, not a recipe: it names no dish and has no ingredients or method. Paste the recipe, use a recipe link or screenshot, or enter it manually. Nothing was generated.\"\n",
+    "count": 1
+   },
+   {
+    "old": "        if request.mode == .prompt, !SourceDraftImport.hasSource(request.text ?? \"\") {\n            throw BackendError(message: missingSourceMessage)\n",
+    "new": "        if request.mode == .prompt {\n            let text = request.text ?? \"\"\n            // The same predicate the OCR and social-caption paths refuse with, run BEFORE\n            // the source gate: an advert that happens to contain a cooking verb passes\n            // hasSource and would otherwise become an imported card titled from its own\n            // first line, with no dish.\n            guard !CaptionAnalysis.isUngroundedPromo(text) else { throw BackendError(message: ungroundedPromoMessage) }\n            guard SourceDraftImport.hasSource(text) else { throw BackendError(message: missingSourceMessage) }\n",
+    "count": 1
+   },
+   {
+    "old": "            // C-AI-01: under 80% confidence the card is NOT presented as a recipe; ask \"What dish is this?\" with the\n            // model's own guesses pre-filled. ≥ 80% skips the question entirely.\n",
+    "new": "            // C-AI-01: under 80% confidence the card is NOT presented as a recipe; ask \"What dish is this?\".\n            // The choices are the names the input itself supports (#511), never the model's own guess; when\n            // the input names nothing the list and the field stay empty. 80%+ skips the question entirely.\n",
+    "count": 1
+   },
+   {
+    "old": "                let g = RecipeQuality.guesses(normalized)\n",
+    "new": "                let g = DishQuestionSuggestions.forImport(mode: mode, input: mode == .prompt ? prompt : \"\",\n                                                           contract: parsed.contract, card: normalized)\n",
+    "count": 1
+   },
+   {
+    "old": "                dishAnswer = g.first ?? \"\"; spreadPicks = []\n",
+    "new": "                dishAnswer = DishQuestionSuggestions.prefill(g); spreadPicks = []\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/full-unit-required.txt": {
+  "parent_sha": "9f837c54312014935b01bc9210e83ac8028850a05a26cc6d2b4de9ff21508db2",
+  "current_sha": "36da6d1860a7f92ddd65250db37486444e7ddbcdd75bd13c4b8e3f9fe2503144",
+  "fragments": [
+   {
+    "old": "",
+    "new": "PastedPromoGroundingTests/testAdvertIsRefusedOnThePastedTextPathWithNoCardAndNoModelCall\nPastedPromoGroundingTests/testAdvertScreenshotTextIsRefusedWithNoCardAndNoModelCall\nPastedPromoGroundingTests/testDishQuestionOffersOnlyNamesTheInputSupportsAndStaysEmptyOtherwise\nPastedPromoGroundingTests/testRefusalAndEmptyQuestionReadTheSameGrounding\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/add_generation_deadline_delta.py": {
+  "parent_sha": "f44aa71e9ecd564d98fa58c101eb3cfa5cd15b94d41f7c5f37b6787e18697a41",
+  "current_sha": "7cb6fe6e36679db4ea8e5380a75c7cc5629b16a5e6215e8a86f02589207450d0",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from promo_grounding_delta import restore as restore_promo_grounding\n    text = restore_promo_grounding(path, text)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/add_prompt_source_delta.py": {
+  "parent_sha": "0958dfc9a425dcc54ad132e2d529013ecbc3497385254925e06d32db88e57b59",
+  "current_sha": "8b9829f8469d29f3dba75d7e5559f9c2b78cf292b667695a7909824f4d618658",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from promo_grounding_delta import restore as restore_promo_grounding\n    text = restore_promo_grounding(path, text)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/canonical_goals_property_wait_delta.py": {
+  "parent_sha": "fcf905384ca64ff170c5b4d7b455e719de4627f4d720d45322650a29c5cbbe7f",
+  "current_sha": "d214757d3d0ba57027c495aad5033fa71706f7bbfc6fc16c75a1aebd4e360272",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from promo_grounding_delta import restore as restore_promo_grounding\n    raw = restore_promo_grounding(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/cook_stall_diagnostics_delta.py": {
+  "parent_sha": "ec5eec55d3b2036616ba47570c0e46860b491583f72296e6a92293083634acdb",
+  "current_sha": "e527f630b5a6eb253b5c2478d54f19dd688d63336e0bd3b4c14cf3e431adc140",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from promo_grounding_delta import restore as restore_promo_grounding\n    raw=restore_promo_grounding(path.split(':',1)[-1],raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/journal_delete_snapshot_delta.py": {
+  "parent_sha": "dc1aed73d6857ed1932c97aa5c4456d7e286f17cbdde37387cdb0b98e144b0f3",
+  "current_sha": "45056c01249ca6ed236c2df9c499a2f3f0b2bd6f26143b13ed66cd5e568899ce",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from promo_grounding_delta import restore as restore_promo_grounding\n    raw = restore_promo_grounding(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/journal_ui_host_handoff_delta.py": {
+  "parent_sha": "1050a01006c8455b449596e7b67c504301870c0bdebb35a878c66c0652f778e4",
+  "current_sha": "35d912691f8f4c92456b64d60d01cd1148b8bfaa09ddc2caecd25d32628fe3d3",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from promo_grounding_delta import restore as restore_promo_grounding\n    source = restore_promo_grounding(path, source)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/prewarm_off_main_delta.py": {
+  "parent_sha": "39677dc12ac661ea45887856ca6b3222cad96680287fcbb27130a9eaae636187",
+  "current_sha": "ee5d38e1b7f6d05e57d1bc868e11929192919343baea113e84e727a5988abb7c",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from promo_grounding_delta import restore as restore_promo_grounding\n    raw=restore_promo_grounding(path.split(':',1)[-1],raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/prompt_draft_boundary_delta.py": {
+  "parent_sha": "61d58acabb0346c8a689c2ff63e582943c5f96256a72891193d0be1c76b16562",
+  "current_sha": "85a1e304c01bc73f179453a7a1fa4e88e5715b90f7740ea5ea10cd0b35fc1341",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from promo_grounding_delta import restore as restore_promo_grounding\n    text = restore_promo_grounding(path, text)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/recipe_streaming_delta.py": {
+  "parent_sha": "2bcf1a08f7b17d579a8943568199010525abc39fdec2f86a2b1b39b444ac26e1",
+  "current_sha": "1fb855abbddd6606fb71d7d217022cc5db9377e8a1f7c99ae5874dfe128149ea",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from promo_grounding_delta import restore as restore_promo_grounding\n    raw = restore_promo_grounding(path, raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/source_refusal_route_delta.py": {
+  "parent_sha": "a9ac89f6f7aed858478122b44f55fb7f4becc472cdfd3d4a081eceaa937663a7",
+  "current_sha": "78d7f6675a4c3e805826b10df98abbb403ed624adb421a4f36f31672b0dd2f33",
+  "fragments": [
+   {
+    "old": "",
+    "new": " from promo_grounding_delta import restore as restore_promo_grounding\n raw = restore_promo_grounding(path, raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/source_refusal_wording_delta.py": {
+  "parent_sha": "01a41fe2ecdcba25e94f1348b55a3c3bece70d17f6c9495824ea4afac39f4a03",
+  "current_sha": "1177eb75d8528bdb012a1bdf3a23b9cc31e2da2a21fd27c94bef6d31afe4bac7",
+  "fragments": [
+   {
+    "old": "",
+    "new": " from promo_grounding_delta import restore as restore_promo_grounding\n raw = restore_promo_grounding(path, raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/suggest_new_recipe_entry_delta.py": {
+  "parent_sha": "fecd9e1dd0c7b26fe91bd45d21879f93d7ac22a370cccdf6d2b7068d6d28ce77",
+  "current_sha": "b147e2c86c20d2db37d514610fcbabd73abadd55df6b6ff6eb2f9443926e7948",
+  "fragments": [
+   {
+    "old": "",
+    "new": " from promo_grounding_delta import restore as restore_promo_grounding\n raw = restore_promo_grounding(path, raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_cook_stall_diagnostics.py": {
+  "parent_sha": "0909c5b2d03fc1441be87c81cbf7114028b17c02be979854fc7d849bd6d7f782",
+  "current_sha": "b79a6eae3ccd674146dc7c30bb555daf9578fb8560a96bbcf35cb5e6820c27ac",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from promo_grounding_delta import restore as restore_promo_grounding\n",
+    "count": 1
+   },
+   {
+    "old": "            live = restore_dismiss(path, (ROOT / path).read_bytes())\n",
+    "new": "            live = restore_dismiss(path, restore_promo_grounding(path, (ROOT / path).read_bytes()))\n",
+    "count": 2
+   },
+   {
+    "old": "            live = restore_dismiss(path, (ROOT / path).read_bytes())\n",
+    "new": "            live = restore_dismiss(path, restore_promo_grounding(path, (ROOT / path).read_bytes()))\n",
+    "count": 2
+   }
+  ]
+ },
+ "scripts/tests/test_prewarm_off_main.py": {
+  "parent_sha": "86edc9d7e24299682077232412801d7cc8b0ef57306596c824cd143a9dabdd9a",
+  "current_sha": "dfac5bd2a4973785cc47fc23049b9841b53f4d540c468232b8cb59a4ef39d3e5",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from promo_grounding_delta import restore as restore_promo_grounding\n",
+    "count": 1
+   },
+   {
+    "old": "        required=(ROOT/REQUIRED).read_text()\n",
+    "new": "        required=restore_promo_grounding(REQUIRED,(ROOT/REQUIRED).read_text())\n",
+    "count": 1
+   },
+   {
+    "old": "        self.assertEqual(total,1359+4+6+11+2,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases')\n",
+    "new": "        # #511 adds 4 PastedPromoGroundingTests cases: the advert refused on the pasted-text and\n        # screenshot paths, the grounded-only dish choices, and the shared refusal predicate.\n        self.assertEqual(total,1359+4+6+11+2+4,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases')\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_source_fidelity_contract.py": {
+  "parent_sha": "440b57a909ab27c9895b7ba638fa31cd960ec42d5c8af1a2a2909f05f2849169",
+  "current_sha": "88ce7d76e959fe5a61777eecfea09b826a8319baa03658bade82bd453a63dd42",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from promo_grounding_delta import restore as restore_promo_grounding\n",
+    "count": 1
+   },
+   {
+    "old": "        c = (ROOT/'Ate/Logic/RecipePrompt.swift').read_text()\n",
+    "new": "        c = restore_promo_grounding('Ate/Logic/RecipePrompt.swift', (ROOT/'Ate/Logic/RecipePrompt.swift').read_text())\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_unit_lane_routing.py": {
+  "parent_sha": "209c6a09885542aada30a76eea18689c0ec461d03fb9112cd8b9c53a0679bae2",
+  "current_sha": "e3afee1d983706d17fd1a53ab5e3282b97203134c2e6ae7dfaac645ee6866b7e",
+  "fragments": [
+   {
+    "old": "",
+    "new": "        promo_grounding = ['PastedPromoGroundingTests/testAdvertIsRefusedOnThePastedTextPathWithNoCardAndNoModelCall', 'PastedPromoGroundingTests/testAdvertScreenshotTextIsRefusedWithNoCardAndNoModelCall', 'PastedPromoGroundingTests/testDishQuestionOffersOnlyNamesTheInputSupportsAndStaysEmptyOtherwise', 'PastedPromoGroundingTests/testRefusalAndEmptyQuestionReadTheSameGrounding']\n",
+    "count": 1
+   },
+   {
+    "old": "",
+    "new": "        union += promo_grounding\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/verified_paste_import_delta.py": {
+  "parent_sha": "7652d8b5f3b55c4a3adc66acdc3a746f2f783ef21f9d7e3df190fa2399f7693e",
+  "current_sha": "382a6f722139f86d31bb2ce3fff6d48f20d46d62398ecadac03a1441c30eef4a",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from promo_grounding_delta import restore as restore_promo_grounding\n    raw = restore_promo_grounding(path, raw)\n",
+    "count": 1
+   }
+  ]
+ }
+}

@@ -3,6 +3,8 @@ from pathlib import Path
 import hashlib,json
 FIXTURE_SHA='5ed80cebf3d59b8534eec5d160288000eb5443391fb1040222db7bd6d368099d'
 def restore(path,raw):
+ from promo_grounding_delta import restore as restore_promo_grounding
+ raw = restore_promo_grounding(path, raw)
  if path=='Ate/Views/AddRecipeSheet.swift' and 'showDiscovery' in (raw.decode() if isinstance(raw,bytes) else raw):
   from suggest_new_recipe_entry_delta import restore as restore_entry
   raw = restore_entry(path,raw)

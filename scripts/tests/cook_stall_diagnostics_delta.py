@@ -376,6 +376,8 @@ def _newer_dismiss(path,raw):
     try:return _restore_dismiss(path,raw)
     except AssertionError:return raw
 def restore(path,raw):
+    from promo_grounding_delta import restore as restore_promo_grounding
+    raw=restore_promo_grounding(path.split(':',1)[-1],raw)
     raw=_newer_dismiss(path,raw)
     key=path.split(':',1)[-1]
     binary=isinstance(raw,bytes);text=raw.decode() if binary else raw

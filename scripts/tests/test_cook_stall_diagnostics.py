@@ -4,6 +4,7 @@ from pathlib import Path
 from cook_stall_diagnostics_delta import FRAGMENTS, MULTI, REMOVALS, PINS, PREWARM_UNWRAP, TYPED_QUERY_UNWRAP, restore, unwrap_prewarm, unwrap_typed
 from canonical_goals_property_wait_delta import contract as canonical_contract
 from cookplan_cancel_dismiss_delta import restore as restore_dismiss
+from promo_grounding_delta import restore as restore_promo_grounding
 ROOT = Path(__file__).resolve().parents[2]
 DIAG = 'Ate/App/CookStallDiagnostics.swift'
 UITEST = 'AteUITests/AteUITests.swift'
@@ -73,7 +74,7 @@ class CookStallDiagnosticsGuard(unittest.TestCase):
 
     def test_whole_file_pins_and_exact_base_inverse(self):
         for path, pin in PINS.items():
-            live = restore_dismiss(path, (ROOT / path).read_bytes())
+            live = restore_dismiss(path, restore_promo_grounding(path, (ROOT / path).read_bytes()))
             self.assertEqual(hashlib.sha256(live).hexdigest(), pin['current_sha256'], path)
             parent = restore(path, live)
             self.assertEqual(hashlib.sha256(parent).hexdigest(), pin['parent_sha256'], path)
@@ -81,7 +82,7 @@ class CookStallDiagnosticsGuard(unittest.TestCase):
 
     def test_unrelated_mutants_fail_closed(self):
         for path, pin in PINS.items():
-            live = restore_dismiss(path, (ROOT / path).read_bytes())
+            live = restore_dismiss(path, restore_promo_grounding(path, (ROOT / path).read_bytes()))
             mutant = live + b'\n# unrelated mutation\n' if path.endswith('.py') else live + b'\n// unrelated mutation\n'
             self.assertNotEqual(hashlib.sha256(restore(path, mutant)).hexdigest(), pin['parent_sha256'], path)
             text_mutant = live.replace(b'\n', b'\n\n', 1)

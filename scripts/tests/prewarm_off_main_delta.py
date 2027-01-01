@@ -67,6 +67,8 @@ OnDeviceBackendPrewarmTests/testUnavailableModelSchedulesNoLoad'''
 BACKEND_PARENT_SHA='a81f1265e460122fc634baa776fa89e24a4b098a426d626474ea2ff1d2cbe22f'
 REQUIRED_PARENT_SHA='ca11a1db4db06c2c3d18af91fd5ea27d52dffb7a1590e2050c63b296bad1f195'
 def restore(path,raw):
+    from promo_grounding_delta import restore as restore_promo_grounding
+    raw=restore_promo_grounding(path.split(':',1)[-1],raw)
     key=path.split(':',1)[-1]
     if key=='Ate/Services/OnDeviceBackend.swift':old,new,parent_sha=OLD_BACKEND,NEW_BACKEND,BACKEND_PARENT_SHA
     elif key=='scripts/full-unit-required.txt':old,new,parent_sha=OLD_REQUIRED,NEW_REQUIRED,REQUIRED_PARENT_SHA

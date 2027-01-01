@@ -11,6 +11,8 @@ def contract():
     return json.loads(payload)
 
 def restore(key, raw):
+    from promo_grounding_delta import restore as restore_promo_grounding
+    raw = restore_promo_grounding(key.split(':',1)[-1], raw)
     raw = restore_goals(key, raw)
     path = key.split(':', 1)[-1]
     c = contract()

@@ -773,6 +773,24 @@ jobs:
           # Metadata and test markers survive an artifact DNS failure in this job log.
           tail -5 coverage-launch-lifecycle/process-metadata.jsonl || true
           grep -F 'COVERAGE-LAUNCH' cook-finish-accessory.log || true
+          # The sampler writes its rows into this log and the artifacts only. Echo them to the
+          # job log and the step summary so a red lane is readable without pulling artifact bytes.
+          qa_diag_total=$(grep -cF 'QA-DIAG' cook-finish-accessory.log || true)
+          qa_diag_rows=$(grep -F 'QA-DIAG' cook-finish-accessory.log | tail -n 500 || true)
+          if [ -n "$qa_diag_rows" ]; then
+            echo "$qa_diag_rows"
+            {
+              echo '### QA-DIAG rows from cook-finish-accessory.log'
+              echo ''
+              echo "Rows in the log: $qa_diag_total. The last 500 are shown when there are more."
+              echo ''
+              echo '```'
+              echo "$qa_diag_rows"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::No QA-DIAG rows in cook-finish-accessory.log"
+          fi
           if [ "$coverage_status" -ne 0 ]; then tail -120 cook-finish-accessory.log; exit 1; fi
           for test in testPushedFinishAboveResumeAccessoryPortrait testPushedFinishAboveResumeAccessoryLandscape; do
             grep -qF "CookFinishAccessoryUITests $test]' passed" cook-finish-accessory.log || { echo "::error::Missing named Cook Finish pass: $test"; exit 1; }

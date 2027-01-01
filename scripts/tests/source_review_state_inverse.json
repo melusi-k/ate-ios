@@ -1,11 +1,15 @@
 {
   "Ate/Logic/RecipeQuality.swift": {
     "parent_sha": "987d0c102a5542eddf8831b0aed5917e231073d658618901d9efcac04c73e9d3",
-    "current_sha": "567f7351af37de679e1052466aabb4b96a7bcc3772296dac3414ed17dde9e6a6",
+    "current_sha": "329fa8a9743c35a62b16eb1d6665b57db7c486b7b54684ee2c311d400104b7e8",
     "fragments": [
       {
         "old": "        if isMainDish(c) && real.count < 4 { out.append(\"Needs at least 4 ingredients with quantities (has \\(real.count)).\") }\n",
         "new": "        if isMainDish(c) && !SourceDraft.applies(to: c) && real.count < 4 { out.append(\"Needs at least 4 ingredients with quantities (has \\(real.count)).\") }\n"
+      },
+      {
+        "old": "",
+        "new": "            // Source fidelity (#510): a generated card that contradicts the pasted text it\n            // came from. Only contradictions are reported, and a source with no unit never\n            // gains one, so a faithful card is not nagged.\n            if let pasted = c.pastedSource {\n                out += IngredientSourceFidelity.gaps(source: pasted.text, ingredients: c.ingredients)\n            }\n"
       }
     ]
   },

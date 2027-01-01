@@ -17,8 +17,13 @@ class SourceReviewStateTests(unittest.TestCase):
   self.assertIn('isMainDish(c) && !SourceDraft.applies(to: c) && real.count < 4',s)
   self.assertIn('if !ingredient.quantity.isFinite || ingredient.quantity <= 0',s)
   c=json.loads((ROOT/'scripts/tests/source_review_state_inverse.json').read_text())['Ate/Logic/RecipeQuality.swift']
-  self.assertEqual(len(c['fragments']),1)
+  # #510 adds a second recorded delta to this file: the source-fidelity call before the
+  # title check. It is an addition only, carries no parser, and adds no rule of its own.
+  self.assertEqual(len(c['fragments']),2)
   self.assertNotIn('IngredientParser',c['fragments'][0]['new'])
+  self.assertEqual(c['fragments'][1]['old'],'')
+  self.assertIn('IngredientSourceFidelity.gaps(source: pasted.text',c['fragments'][1]['new'])
+  self.assertNotIn('IngredientParser',c['fragments'][1]['new'])
  def test_repair_action_and_backend_share_eligibility_without_widening_authority(self):
   logic=(ROOT/'Ate/Logic/RecipeDraftRepair.swift').read_text()
   self.assertIn('RecipeQuality.isGenerated(card) && !RecipeQuality.shortfall(card).isEmpty',logic)

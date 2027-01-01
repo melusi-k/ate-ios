@@ -2,7 +2,7 @@
 from pathlib import Path
 import hashlib
 import json
-FIXTURE_SHA = '5f599d28c41780124f1b98f9dbfe555611cb6988330053a056e205503e152539'
+FIXTURE_SHA = 'db2be29c07ee0933f142549ab1e7271bbe5b848c8d0201dedae1cf9aa8aa5831'
 
 def contract():
     payload = Path(__file__).with_name('canonical_goals_property_wait_inverse.json').read_bytes()

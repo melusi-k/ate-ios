@@ -676,6 +676,7 @@ jobs:
 
       - name: Upload simulator smoke diagnostics
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: simulator-release-smoke-diagnostics
@@ -684,6 +685,7 @@ jobs:
 
       - name: Upload smoke screenshot
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v7
         with:
           name: smoke-launch-screenshot

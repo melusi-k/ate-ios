@@ -5,7 +5,7 @@ from promo_grounding_delta import restore
 
 ROOT = Path(__file__).resolve().parents[2]
 PAYLOAD = ROOT / 'scripts/tests/promo_grounding_inverse.json'
-FIXTURE_SHA = '1395fcfdee7c41a59a7c7df3948d9fc282d9328a1cc7a04ad4f914c4fa3629ba'
+FIXTURE_SHA = '2d5f2713df6bceb82a92c2c69394e0b5ace1dcf2a8ea5bc9b9ce15c32109b733'
 
 NATIVE = [
     'PastedPromoGroundingTests/testAdvertIsRefusedOnThePastedTextPathWithNoCardAndNoModelCall',
@@ -54,7 +54,9 @@ class PromoGroundingGuard(unittest.TestCase):
     def test_dish_question_proposes_only_grounded_names(self):
         view = (ROOT / 'Ate/Views/AddRecipeSheet.swift').read_text()
         panel = view.split('let sourceBound', 1)[1].split('pendingDishContract = boundContract', 1)[0]
-        self.assertIn('DishQuestionSuggestions.forImport(mode: mode', panel)
+        self.assertIn('DishQuestionSuggestions.forImport(mode: Self.importMode(mode)', panel,
+                      'The view enum is converted at the call site, never passed to the logic layer')
+        self.assertIn('static func importMode(_ mode: Mode) -> ParseMode {', view)
         self.assertIn('dishAnswer = DishQuestionSuggestions.prefill(g)', panel)
         self.assertNotIn('RecipeQuality.guesses', panel, 'A text import never re-proposes the model title')
         suggestions = (ROOT / 'Ate/Logic/DishQuestionSuggestions.swift').read_text()
@@ -79,6 +81,7 @@ class PromoGroundingGuard(unittest.TestCase):
                       'AddPromptSourceImport.ungroundedPromoMessage',
                       'XCTAssertTrue(SourceDraftImport.hasSource(Self.advertWithCookingVerb))',
                       'XCTAssertEqual(availabilityChecks, 0,', 'XCTAssertEqual(modelCalls, 0)',
+                      'AddRecipeSheet.importMode(.link)', 'AddRecipeSheet.importMode(.prompt)',
                       'DishQuestionSuggestions.prefill(suggestions)',
                       'RecipeQuality.shouldAskDish(card, alreadyConfirmed: false)']:
             self.assertIn(token, native)

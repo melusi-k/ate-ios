@@ -17,7 +17,7 @@
  },
  "Ate/Views/AddRecipeSheet.swift": {
   "parent_sha": "03da44f456ff82db5042572f328d63edc4ca55f690131dbf5adac830179d3b3f",
-  "current_sha": "a44eece55182ef0751d73432b29b560b15a9a8751d23936aff0a1898b27c7d86",
+  "current_sha": "e601e1207d8ace1339d3fd5b919c04a292c8609f9c9ac6ef2fdf7dca15beb6c6",
   "fragments": [
    {
     "old": "",
@@ -30,13 +30,18 @@
     "count": 1
    },
    {
+    "old": "",
+    "new": "        }\n    }\n    /// The sheet's modes in the backend's terms (#693). The dish question only branches\n    /// on the photo case, so Link maps to its import equivalent and Prompt to Prompt;\n    /// the view enum itself never reaches the logic layer.\n    static func importMode(_ mode: Mode) -> ParseMode {\n        switch mode {\n        case .link: return .url\n        case .image: return .image\n        case .prompt: return .prompt\n",
+    "count": 1
+   },
+   {
     "old": "            // C-AI-01: under 80% confidence the card is NOT presented as a recipe; ask \"What dish is this?\" with the\n            // model's own guesses pre-filled. ≥ 80% skips the question entirely.\n",
     "new": "            // C-AI-01: under 80% confidence the card is NOT presented as a recipe; ask \"What dish is this?\".\n            // The choices are the names the input itself supports (#511), never the model's own guess; when\n            // the input names nothing the list and the field stay empty. 80%+ skips the question entirely.\n",
     "count": 1
    },
    {
     "old": "                let g = RecipeQuality.guesses(normalized)\n",
-    "new": "                let g = DishQuestionSuggestions.forImport(mode: mode, input: mode == .prompt ? prompt : \"\",\n                                                           contract: parsed.contract, card: normalized)\n",
+    "new": "                let g = DishQuestionSuggestions.forImport(mode: Self.importMode(mode), input: mode == .prompt ? prompt : \"\",\n                                                           contract: parsed.contract, card: normalized)\n",
     "count": 1
    },
    {

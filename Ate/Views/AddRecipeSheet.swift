@@ -44,6 +44,16 @@ struct AddRecipeSheet: View {
             }
         }
     }
+    /// The sheet's modes in the backend's terms (#693). The dish question only branches
+    /// on the photo case, so Link maps to its import equivalent and Prompt to Prompt;
+    /// the view enum itself never reaches the logic layer.
+    static func importMode(_ mode: Mode) -> ParseMode {
+        switch mode {
+        case .link: return .url
+        case .image: return .image
+        case .prompt: return .prompt
+        }
+    }
     @Environment(AppStore.self) private var store
     var initial: SharedInbox.Item? = nil
     let onSave: (RecipeCard) -> Void
@@ -809,7 +819,7 @@ struct AddRecipeSheet: View {
             }()
             if !sourceBound, RecipeQuality.shouldAskDish(normalized, alreadyConfirmed: confirmedDish != nil) {
                 diagnostic?.mark(.dishQuestion)
-                let g = DishQuestionSuggestions.forImport(mode: mode, input: mode == .prompt ? prompt : "",
+                let g = DishQuestionSuggestions.forImport(mode: Self.importMode(mode), input: mode == .prompt ? prompt : "",
                                                            contract: parsed.contract, card: normalized)
                 dishQuestion = PhotoNeedsDishError(suggestions: g, spread: false)
                 dishAnswer = DishQuestionSuggestions.prefill(g); spreadPicks = []

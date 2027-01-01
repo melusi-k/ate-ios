@@ -64,28 +64,33 @@ final class PastedPromoGroundingTests: XCTestCase {
     }
 
     func testDishQuestionOffersOnlyNamesTheInputSupportsAndStaysEmptyOtherwise() {
+        // Reach the logic the way the sheet does, through its own mode conversion (#693):
+        // asserting the declaration alone is what let a view-enum call site go uncompiled.
+        XCTAssertEqual(AddRecipeSheet.importMode(.link), .url)
+        XCTAssertEqual(AddRecipeSheet.importMode(.image), .image)
+        XCTAssertEqual(AddRecipeSheet.importMode(.prompt), .prompt)
         let card = Self.inventedCard()
         // The question is genuinely asked for this card; the point is what it offers.
         XCTAssertTrue(RecipeQuality.shouldAskDish(card, alreadyConfirmed: false))
         for input in [Self.f2Shortened, Self.f2Full, Self.eggsPrompt] {
-            let suggestions = DishQuestionSuggestions.forImport(mode: .prompt, input: input, contract: nil, card: card)
+            let suggestions = DishQuestionSuggestions.forImport(mode: AddRecipeSheet.importMode(.prompt), input: input, contract: nil, card: card)
             XCTAssertEqual(suggestions, [], "The model's own guess is never offered back as the answer")
             XCTAssertEqual(DishQuestionSuggestions.prefill(suggestions), "", "Nothing identifiable leaves the field empty")
         }
         // Not vacuous: an input that does name dishes still offers them.
-        let grounded = DishQuestionSuggestions.forImport(mode: .prompt, input: "Mogodu, ujeqe and morogo",
+        let grounded = DishQuestionSuggestions.forImport(mode: AddRecipeSheet.importMode(.prompt), input: "Mogodu, ujeqe and morogo",
                                                          contract: nil, card: card)
         XCTAssertEqual(grounded, ["Ujeqe (steamed bread)", "Mogodu / ulusu (tripe)", "Morogo"])
         XCTAssertEqual(DishQuestionSuggestions.prefill(grounded), "Ujeqe (steamed bread)")
         // A link's grounding is its verified contract's own dish names.
         let contract = SourceRecipeFidelity.Contract(text: "Bobotie\nIngredients\n500 g mince\nMethod\nBake 40 minutes.",
                                                      ingredients: [], method: "", dishes: ["Bobotie"])
-        XCTAssertEqual(DishQuestionSuggestions.forImport(mode: .url, input: "https://example.com/bobotie",
+        XCTAssertEqual(DishQuestionSuggestions.forImport(mode: AddRecipeSheet.importMode(.link), input: "https://example.com/bobotie",
                                                          contract: contract, card: card), ["Bobotie"])
         // The photo path keeps its Vision-grounded choices, unchanged.
         var photo = card
         photo.source = .photoGuess
-        XCTAssertEqual(DishQuestionSuggestions.forImport(mode: .image, input: "", contract: nil, card: photo),
+        XCTAssertEqual(DishQuestionSuggestions.forImport(mode: AddRecipeSheet.importMode(.image), input: "", contract: nil, card: photo),
                        RecipeQuality.guesses(photo))
     }
 

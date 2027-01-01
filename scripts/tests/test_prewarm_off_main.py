@@ -1,6 +1,7 @@
 """Exact OnDeviceBackend.prewarm off-main-actor slice guard. Static source checks; never native/device proof."""
 from pathlib import Path
 import hashlib,re,unittest
+from promo_grounding_delta import restore as restore_promo_grounding
 from prewarm_off_main_delta import restore,OLD_BACKEND,NEW_BACKEND,OLD_REQUIRED,NEW_REQUIRED,GUARD_FILES
 ROOT=Path(__file__).resolve().parents[2]
 BACKEND='Ate/Services/OnDeviceBackend.swift'
@@ -62,7 +63,7 @@ class PrewarmOffMainTests(unittest.TestCase):
         # Completion synchronization is explicit: no timing-based waiting anywhere in the native test.
         self.assertNotIn('Task.yield()',native)
         self.assertNotIn('Task.sleep',native)
-        required=(ROOT/REQUIRED).read_text()
+        required=restore_promo_grounding(REQUIRED,(ROOT/REQUIRED).read_text())
         parent=restore(REQUIRED,required)
         self.assertEqual(required,parent+'\n'.join(TESTS)+'\n')
         for name in TESTS:
@@ -102,7 +103,9 @@ class PrewarmOffMainTests(unittest.TestCase):
         #   testAYearIsNotAQuantity,
         #   testAMethodMentionIsNotASecondListEntry
         # 1380+2=1382.
-        self.assertEqual(total,1359+4+6+11+2,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases')
+        # #511 adds 4 PastedPromoGroundingTests cases: the advert refused on the pasted-text and
+        # screenshot paths, the grounded-only dish choices, and the shared refusal predicate.
+        self.assertEqual(total,1359+4+6+11+2+4,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases')
         # Era composition (merged with the cook-stall era): both imports, and the newer
         # prewarm restore nested innermost wherever both restores appear (newest strips first).
         for gf in ['scripts/tests/test_canonical_goals_property_wait.py',

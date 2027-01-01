@@ -3,6 +3,8 @@ from pathlib import Path
 import hashlib,json
 FIXTURE_SHA='fa8e4da7b79d7be20676b500077cbbabc92f93096d5abf5ab59d013e303ae0f0'
 def restore(path,raw):
+ from promo_grounding_delta import restore as restore_promo_grounding
+ raw = restore_promo_grounding(path, raw)
  if path!='Ate/Views/AddRecipeSheet.swift':return raw
  payload=Path(__file__).with_name('suggest_new_recipe_entry_inverse.json').read_bytes()
  assert hashlib.sha256(payload).hexdigest()==FIXTURE_SHA

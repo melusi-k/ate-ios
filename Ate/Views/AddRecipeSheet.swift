@@ -9,12 +9,22 @@ import OSLog
 /// Explore owns its separate, deliberately creative request path.
 enum AddPromptSourceImport {
     static let missingSourceMessage = "That text doesn't look like a recipe source. Paste a recipe with ingredients or written cooking instructions, use a recipe link or screenshot, or enter it manually. Nothing was generated."
+    /// An advert or menu with no dish and no recipe content (#511). Its own message, not
+    /// missingSourceMessage: Prompt has no dish-answer step - a bare dish name is refused
+    /// by the source gate below - so this copy must not send the cook off to name it.
+    static let ungroundedPromoMessage = "That reads as an advert or menu, not a recipe: it names no dish and has no ingredients or method. Paste the recipe, use a recipe link or screenshot, or enter it manually. Nothing was generated."
 
     static func parse(_ request: ParseRequest, using backend: BackendService, onPreview: RecipePreviewHandler? = nil) async throws
         -> (card: RecipeCard, contract: SourceRecipeFidelity.Contract?) {
         try GenerationCancellation.check()
-        if request.mode == .prompt, !SourceDraftImport.hasSource(request.text ?? "") {
-            throw BackendError(message: missingSourceMessage)
+        if request.mode == .prompt {
+            let text = request.text ?? ""
+            // The same predicate the OCR and social-caption paths refuse with, run BEFORE
+            // the source gate: an advert that happens to contain a cooking verb passes
+            // hasSource and would otherwise become an imported card titled from its own
+            // first line, with no dish.
+            guard !CaptionAnalysis.isUngroundedPromo(text) else { throw BackendError(message: ungroundedPromoMessage) }
+            guard SourceDraftImport.hasSource(text) else { throw BackendError(message: missingSourceMessage) }
         }
         let result: (card: RecipeCard, contract: SourceRecipeFidelity.Contract?)
         if let device = backend as? OnDeviceBackend {
@@ -32,6 +42,16 @@ struct AddRecipeSheet: View {
             case .image: return "photo.badge.plus"
             case .prompt: return "pencil.line"
             }
+        }
+    }
+    /// The sheet's modes in the backend's terms (#693). The dish question only branches
+    /// on the photo case, so Link maps to its import equivalent and Prompt to Prompt;
+    /// the view enum itself never reaches the logic layer.
+    static func importMode(_ mode: Mode) -> ParseMode {
+        switch mode {
+        case .link: return .url
+        case .image: return .image
+        case .prompt: return .prompt
         }
     }
     @Environment(AppStore.self) private var store
@@ -785,8 +805,9 @@ struct AddRecipeSheet: View {
             GenerationLog.last = GenerationLog(source: card.source, latencyMs: Int(Date().timeIntervalSince(started) * 1000),
                                                mode: mode.rawValue, date: Date())
             let normalized = RecipeLogic.normalize(card)
-            // C-AI-01: under 80% confidence the card is NOT presented as a recipe; ask "What dish is this?" with the
-            // model's own guesses pre-filled. ≥ 80% skips the question entirely.
+            // C-AI-01: under 80% confidence the card is NOT presented as a recipe; ask "What dish is this?".
+            // The choices are the names the input itself supports (#511), never the model's own guess; when
+            // the input names nothing the list and the field stay empty. 80%+ skips the question entirely.
             // A source-bound paste names its own dish and binds its facts; the
             // question would re-anchor it on a model guess. Idea prompts and
             // unbound imports keep the question.
@@ -798,9 +819,10 @@ struct AddRecipeSheet: View {
             }()
             if !sourceBound, RecipeQuality.shouldAskDish(normalized, alreadyConfirmed: confirmedDish != nil) {
                 diagnostic?.mark(.dishQuestion)
-                let g = RecipeQuality.guesses(normalized)
+                let g = DishQuestionSuggestions.forImport(mode: Self.importMode(mode), input: mode == .prompt ? prompt : "",
+                                                           contract: parsed.contract, card: normalized)
                 dishQuestion = PhotoNeedsDishError(suggestions: g, spread: false)
-                dishAnswer = g.first ?? ""; spreadPicks = []
+                dishAnswer = DishQuestionSuggestions.prefill(g); spreadPicks = []
                 // Keep the first result ONLY for a bound import, with the contract
                 // that bound it; an unbound idea regenerates on confirm instead.
                 let boundContract: SourceRecipeFidelity.Contract?

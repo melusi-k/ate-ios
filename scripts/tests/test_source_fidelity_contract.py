@@ -3,6 +3,7 @@ from verified_paste_import_delta import restore as pre_simplification
 from pathlib import Path
 import hashlib, unittest
 from prewarm_off_main_delta import restore as restore_prewarm_off_main
+from promo_grounding_delta import restore as restore_promo_grounding
 ROOT = Path(__file__).resolve().parents[2]
 
 class SourceFidelityContractTests(unittest.TestCase):
@@ -84,7 +85,7 @@ class SourceFidelityContractTests(unittest.TestCase):
         # protein species/cut guidance and the South African persona (in the branch's
         # evidence boundary). Assert the new guidance, then inverse-restore the original
         # prompt and verify the original hash (no hash replacement).
-        c = (ROOT/'Ate/Logic/RecipePrompt.swift').read_text()
+        c = restore_promo_grounding('Ate/Logic/RecipePrompt.swift', (ROOT/'Ate/Logic/RecipePrompt.swift').read_text())
         for token in ['Preserve source protein species/cut',
                       'never relabel beef/lamb ribs as pork',
                       'list primary first by largest comparable quantity']:

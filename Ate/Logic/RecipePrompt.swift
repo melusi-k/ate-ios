@@ -33,10 +33,18 @@ enum CaptionAnalysis {
         return t.replacingOccurrences(of: #"[ \t]+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// The dish names an input itself supports: its own glossary hits. This is the
+    /// grounding half of `isUngroundedPromo`, not a second rule - the refusal predicate
+    /// and the dish question's choices both read it, so "the input names a dish" has one
+    /// definition in the app.
+    static func groundedDishes(in raw: String) -> [String] {
+        CuisineGlossary.matches(in: stripInstagramPrefix(raw)).map(\.name)
+    }
+
     /// An ad/menu with no recipe and no recognisable dish name: nothing to ground a recipe on.
     static func isUngroundedPromo(_ caption: String) -> Bool {
         let c = stripInstagramPrefix(caption)
-        return isPromo(c) && !hasRecipeSignals(c) && CuisineGlossary.matches(in: c).isEmpty
+        return isPromo(c) && !hasRecipeSignals(c) && groundedDishes(in: c).isEmpty
     }
 }
 

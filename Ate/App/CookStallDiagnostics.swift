@@ -67,14 +67,31 @@ enum CookStallDiagnostics {
     /// late marks a main actor that could not service it - the same condition
     /// the failing run's accessibility snapshots timed out on. Counts and
     /// timings only: no recipe ids, titles, or other content.
-    static func row(kind: String, offset: Double, elapsed: Double, windows: Int, coversLoading: Int) -> String {
-        "cook-stall-diag kind=\(kind) offset=\(offset) elapsed=\(elapsed) drift_ms=\(Int(((elapsed - offset) * 1000).rounded())) windows=\(windows) coversLoading=\(coversLoading)"
+    static func row(kind: String, offset: Double, elapsed: Double, windows: Int, coversLoading: Int,
+                    processCPU: Double = -1) -> String {
+        let cpu = processCPU < 0 ? -1 : Int((processCPU * 1000).rounded())
+        return "cook-stall-diag kind=\(kind) offset=\(offset) elapsed=\(elapsed) drift_ms=\(Int(((elapsed - offset) * 1000).rounded())) windows=\(windows) coversLoading=\(coversLoading) proc_cpu_ms=\(cpu)"
+    }
+
+    /// Cumulative CPU seconds burned by this process. Paired with the wall-clock
+    /// drift it separates the two readings of a late heartbeat: a main thread that
+    /// is busy computing (CPU advances with the gap) from one that is being
+    /// descheduled by a contended host (CPU stands still while the gap grows).
+    /// Diagnostic only, no allocation, no logging, safe to call on the main actor.
+    static func processCPUSeconds() -> Double {
+        var usage = rusage()
+        guard getrusage(RUSAGE_SELF, &usage) == 0 else { return -1 }
+        func seconds(_ value: timeval) -> Double {
+            Double(value.tv_sec) + Double(value.tv_usec) / 1_000_000
+        }
+        return seconds(usage.ru_utime) + seconds(usage.ru_stime)
     }
 
     @MainActor static func sample(kind: String, offset: Double, startedAt: TimeInterval) -> String {
         let elapsed = ProcessInfo.processInfo.systemUptime - startedAt
         let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).prefix(8).count
-        return row(kind: kind, offset: offset, elapsed: elapsed, windows: windows, coversLoading: CoverStore.shared.loading.count)
+        return row(kind: kind, offset: offset, elapsed: elapsed, windows: windows,
+                   coversLoading: CoverStore.shared.loading.count, processCPU: processCPUSeconds())
     }
 
     /// The main actor's whole per-sample cost: one in-memory append and one

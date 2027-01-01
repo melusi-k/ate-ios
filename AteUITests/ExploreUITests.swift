@@ -7,8 +7,15 @@ final class ExploreUITests: XCTestCase {
         XCUIDevice.shared.orientation = .portrait
         app = XCUIApplication()
         app.launchArguments = ["-UITesting", "-qaResetCookingHistory"]
+        try? FileManager.default.removeItem(atPath: Self.stallDiagnosticsPath)
         if name.contains("testExploreDismissPreservesSelectedCollection") {
-            app.launchArguments += ["-qaExploreRetentionSaved"]
+            // Diagnostics only (#138): arm the app-side main-actor heartbeat so the
+            // presentation-lane log records whether the app is still servicing work
+            // while it refuses to report idle. No assertions, no test-behaviour change;
+            // the sampler is inert unless this argument is passed.
+            app.launchArguments += ["-qaExploreRetentionSaved",
+                                    "-qaAccountJourneyAnimationDiagnostic",
+                                    "-qaCookStallDiagnosticsPath", Self.stallDiagnosticsPath]
         } else if name.contains("testExploreDismissPreservesCollectionAndSearchQuery") {
             app.launchArguments += ["-qaExploreRetentionSaved", "-qaExploreRetentionFavourites", "-qaSearchFocusDiagnostic"]
         }
@@ -16,10 +23,25 @@ final class ExploreUITests: XCTestCase {
         openLibraryCollection()
         XCTAssertTrue(app.buttons["library.explore"].waitForExistence(timeout: 20))
     }
+    /// Host path the app writes its main-actor heartbeat rows to (the simulator shares
+    /// the host filesystem). Read once at teardown; never an accessibility query.
+    private static var stallDiagnosticsPath: String {
+        NSTemporaryDirectory() + "explore-stall-diag.txt"
+    }
+    /// Drains the app-side sampler into the xcodebuild log, the channel this job already
+    /// retains. One bounded local file read: it can neither hang nor fail a test whose
+    /// app never wrote the file.
+    private func drainStallDiagnostics() {
+        let path = Self.stallDiagnosticsPath
+        guard let data = FileManager.default.contents(atPath: path),
+              let text = String(data: data, encoding: .utf8), !text.isEmpty else { return }
+        for row in text.split(separator: "\n") { print("QA-DIAG \(row)") }
+    }
     override func tearDown() {
         if name.contains("testExploreDismissPreservesCollectionAndSearchQuery") {
             shot("explore-search-focus-before-teardown-termination")
         }
+        drainStallDiagnostics()
         XCUIDevice.shared.orientation = .portrait; app.terminate()
     }
     private func shot(_ name: String) {

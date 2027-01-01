@@ -2,6 +2,12 @@
 Hard asserts = must hold; `ctx.findings` collects open, non-blocking findings for the review doc."""
 import json, uuid
 from backend_e2e import http, URL, REF, upsert, expect  # noqa: E402
+from backend_e2e import pull  # noqa: E402
+
+def insufficient_privilege(j):
+    """True when the refusal carries Postgres 42501, which PostgREST may return as a body code
+    alongside a 401/403 status. Body shape only; no response prose is read."""
+    return isinstance(j, dict) and str(j.get("code", "")).lower() == "42501"
 
 def sql(ctx, q):
     code, j = http("POST", f"https://api.supabase.com/v1/projects/{REF}/database/query", ctx.mgmt, {"query": q})
@@ -46,13 +52,23 @@ def t_other_user(ctx):
     expect(code in (200, 204) and not j, "other user UPDATE affected rows", code)
     code, j = http("DELETE", f"{URL}/rest/v1/user_recipes?user_id=eq.{a['id']}", h)
     expect(not j, "other user DELETE affected rows", code)
-    code, j = upsert(ctx, tb, [{"user_id": a["id"], "kind": "recipe", "id": "spoof", "data": {}, "updated_at": 1, "deleted": False}])
-    expect(code in (401, 403), "insert as another user_id", code)
+    # The direct table write is revoked in production (42501), and that revocation is the
+    # reason put_user_recipe is the only write path. It is also the one place a foreign
+    # user_id can be expressed at all, so the refusal is asserted here rather than inferred
+    # from the RPC's behaviour: without it nothing in this file names another user.
+    spoof_row = {"user_id": a["id"], "kind": "recipe", "id": "spoof", "data": {}, "updated_at": 1, "deleted": False}
+    code, j = http("POST", f"{URL}/rest/v1/user_recipes", {**ctx.anon_h(tb), "Prefer": "return=minimal"}, [spoof_row])
+    expect(code in (401, 403) or insufficient_privilege(j), "direct insert with another user_id", code, j)
+    # Through the RPC the owner comes from auth.uid(), so the same row lands on the writer.
+    code, j = upsert(ctx, tb, [spoof_row])
+    expect(code in (200, 204), "spoof write through the RPC", code, j)
+    expect(any(r["id"] == "spoof" for r in pull(ctx, tb, b["id"])), "spoof write did not land on the writer")
+    expect(not any(r["id"] == "spoof" for r in pull(ctx, ta, a["id"])), "spoof write landed on the named user")
     code, j = http("POST", f"{URL}/rest/v1/qa_results", ctx.anon_h(tb), {"user_id": b["id"], "build": "x", "item_id": "x", "status": "pass", "source": "ci"})
     expect(code in (401, 403), "user wrote a source=ci QA row", code)
     code, j = http("GET", f"{URL}/rest/v1/user_recipes?select=data&user_id=eq.{a['id']}", ctx.anon_h(ta))
     assert j and j[0]["data"] == {"t": 1}, f"owner row changed: {j}"
-    return "other-user token can't read, update, delete, spoof user_id, or write ci QA rows"
+    return "other-user token can't read, update or delete the owner's rows, a spoofed user_id lands on the writer, and it can't write ci QA rows"
 
 def t_functions(ctx):
     f = f"{URL}/functions/v1"

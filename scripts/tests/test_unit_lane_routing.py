@@ -64,6 +64,8 @@ class UnitLaneRoutingTests(unittest.TestCase):
         promo_grounding = ['PastedPromoGroundingTests/testAdvertIsRefusedOnThePastedTextPathWithNoCardAndNoModelCall', 'PastedPromoGroundingTests/testAdvertScreenshotTextIsRefusedWithNoCardAndNoModelCall', 'PastedPromoGroundingTests/testDishQuestionOffersOnlyNamesTheInputSupportsAndStaysEmptyOtherwise', 'PastedPromoGroundingTests/testRefusalAndEmptyQuestionReadTheSameGrounding']
         union = list(dict.fromkeys(expected + additions + root_regressions + generation + inputs + source_native_regressions + metadata + deadline + source_required + verified_paste + caption_paste + streaming + content_admission + heading_fix + ui_fixtures + sync_overflow + inline_caption + multiline_caption + row_style + source_review + refusal_wording + discovery_entry + today_home + journal_edit + snapshot_walk + cook_stall_diag + prewarm_off_main))
         union += promo_grounding
+        sync_permission = ['SyncPermissionRefusalTests/testPermissionRefusalIsItsOwnFailureNotASessionExpiry', 'SyncPermissionRefusalTests/testGenuine401KeepsTheSessionExpiredMapping', 'SyncPermissionRefusalTests/testRealPushPathSurfacesThePermissionRefusalAsItsOwnError', 'SyncPermissionRefusalTests/testSyncNowKeepsTheSessionAndTheLibraryWhenTheWriteIsRefused', 'SyncPermissionRefusalTests/testSyncNowStillExpiresTheSessionOnAGenuine401']
+        union += sync_permission
         actual = (ROOT / 'scripts/full-unit-required.txt').read_text().splitlines()
         self.assertEqual(actual, union)
         for required in source_native_regressions + metadata:

@@ -10,6 +10,8 @@ def contract():
     return json.loads(data)
 
 def restore(path, source):
+    from sync_permission_delta import restore as restore_sync_permission
+    source = restore_sync_permission(path, source)
     from promo_grounding_delta import restore as restore_promo_grounding
     source = restore_promo_grounding(path, source)
     c = contract()['files'][path]

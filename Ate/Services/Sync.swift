@@ -136,7 +136,12 @@ enum SyncError: LocalizedError, Equatable {
         case .contractMissing: self = .contractMismatch(nil)
         case .invalidRequest(let d): self = .http(422, d)
         case .outcomeUnverified(let d): self = .outcomeUnverified(d)
-        case .http(42501, let d), .http(403, let d): self = .permissionDenied(d)
+        case .http(42501, let d):
+            // An unmapped 42501 with no message cannot be told apart from the RPCs' own
+            // "Authentication required", so it keeps the session path; one that carries a
+            // refusal message is the permission case.
+            self = (d?.lowercased().contains("authentication required") ?? true) ? .unauthorized : .permissionDenied(d)
+        case .http(403, let d): self = .permissionDenied(d)
         case .http(401, _): self = .unauthorized
         case .http(let c, let d): self = .http(c, d)
         }

@@ -11,7 +11,7 @@ def contract():
 
 def restore(path, source):
     from promo_grounding_delta import restore as restore_promo_grounding
-    source = restore_promo_grounding(path, source)
+    source = restore_promo_grounding(path.split(':',1)[-1], source)
     c = contract()['files'][path]
     digest = hashlib.sha256(source.encode()).hexdigest()
     if digest == c['parent_sha256']:

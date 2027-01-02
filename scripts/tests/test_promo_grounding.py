@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib, json, unittest
 from promo_grounding_delta import restore
+from offline_banner_lookup_delta import restore as restore_offline_banner_lookup
 
 ROOT = Path(__file__).resolve().parents[2]
 PAYLOAD = ROOT / 'scripts/tests/promo_grounding_inverse.json'
@@ -23,7 +24,7 @@ class PromoGroundingGuard(unittest.TestCase):
 
     def test_exact_inverse_reconstructs_every_parent(self):
         for path, entry in self.contract().items():
-            live = (ROOT / path).read_text()
+            live = restore_offline_banner_lookup(path, (ROOT / path).read_text())
             self.assertEqual(hashlib.sha256(live.encode()).hexdigest(), entry['current_sha'], path)
             # Each recorded fragment is still the only difference from the parent.
             for fragment in entry['fragments']:

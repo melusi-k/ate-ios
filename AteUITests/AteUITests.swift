@@ -865,7 +865,7 @@ final class AteUITests: XCTestCase {
 
     func test19_OfflineAndRetry() {
         launch(["-simulateOffline", "-ateOpenURL", "ate://recipe/offline"])
-        wait(app.descendants(matching: .any)["offlineBanner"].firstMatch, 8)
+        wait(app.staticTexts["offlineBanner"].firstMatch, 8)
         wait(text("Couldn't load this recipe"), 8)
         wait(text("You're offline"), 3)
         shot("shared-offline-retry")

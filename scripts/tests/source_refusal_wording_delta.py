@@ -4,7 +4,7 @@ import hashlib,json
 FIXTURE_SHA='7ef5725cf8b96b95be1c215af34fe01d67b8f340e12f38dcf16ff289ca605923'
 def restore(path,raw):
  from promo_grounding_delta import restore as restore_promo_grounding
- raw = restore_promo_grounding(path, raw)
+ raw = restore_promo_grounding(path.split(':',1)[-1], raw)
  from source_refusal_route_delta import restore as restore_route
  raw = restore_route(path,raw)
  if path!='Ate/Views/AddRecipeSheet.swift':return raw

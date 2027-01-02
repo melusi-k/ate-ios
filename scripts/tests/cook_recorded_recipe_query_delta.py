@@ -10,6 +10,8 @@ NEW='''        // In-library rows in the Cooked-that-day sheet are Buttons (Cook
             NSPredicate(format: "identifier BEGINSWITH %@", "tracker.recipe.")
         ).firstMatch'''
 def restore(path,raw):
+    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup
+    raw = restore_offline_banner_lookup(path.split(':',1)[-1], raw)
     if path.split(':',1)[-1]!='AteUITests/AteUITests.swift':return raw
     binary=isinstance(raw,bytes);text=raw.decode() if binary else raw
     if NEW not in text:

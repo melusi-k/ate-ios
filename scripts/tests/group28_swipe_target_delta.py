@@ -10,6 +10,8 @@ NEW='''        // Target the full list row, not the narrow StaticText title chil
         appleRow.element(boundBy: 0).swipeRight()
         wait(app.buttons["Favourite"].firstMatch, 3)'''
 def restore(path,raw):
+    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup
+    raw = restore_offline_banner_lookup(path.split(':',1)[-1], raw)
     from journal_delete_snapshot_delta import restore as restore_snapshot
     raw = restore_snapshot(path, raw)
     from ui_progress_stream_delta import restore as restore_progress

@@ -85,7 +85,10 @@ final class AccountDataResetService {
         // write itself becomes permissionDenied. Production sends "Authentication required" for
         // put_user_recipe, account_data_snapshot and clear_account_data, matched here on the
         // body's message case-insensitively rather than on one exact string.
-        let authenticationRequired = (message ?? "").lowercased().contains("authentication required")
+        // Scoped to 42501 on purpose: the message alone must never reclassify another status,
+        // or a 5xx whose body happens to carry that text would clear a valid session instead of
+        // staying an unverified outcome.
+        let authenticationRequired = pgcode == "42501" && (message ?? "").lowercased().contains("authentication required")
         if code == 401 || authenticationRequired { throw ResetRPCError.unauthorized }
         if code == 403 || pgcode == "42501" { throw ResetRPCError.permissionDenied(message) }
         if pgcode == "40001" { throw ResetRPCError.staleGeneration }

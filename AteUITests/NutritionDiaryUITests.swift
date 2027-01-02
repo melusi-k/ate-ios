@@ -43,15 +43,28 @@ final class NutritionDiaryUITests: XCTestCase {
         }
     }
 
+    /// The keyboard's top edge as the app reports it (#702). One indexed element read, not an
+    /// app-wide `app.keyboards` query: that query is a blocking snapshot inside this loop, and a
+    /// single AX stall at it cost three 31s timeouts and failed the test on a query that has
+    /// nothing to do with what the test proves. The number is the system's own keyboard end
+    /// frame, published by the app's DEBUG-only probe; nil means no keyboard is up.
+    private enum KeyboardInset {
+        static func top(in app: XCUIApplication) -> CGFloat? {
+            let probe = app.staticTexts["qa.keyboardTop"]
+            guard probe.exists, let value = Double(probe.label), value > 0 else { return nil }
+            return CGFloat(value)
+        }
+    }
+
     /// Bottom edge of the tappable band, measured from the chrome actually on screen: the
     /// floating tab bar and, at tab roots, the Add accessory floating above it. A fixed
     /// offset let rows resting behind that chrome count as reachable - on the CI simulator
     /// the Food diary row's centre sat at y=869, inside the tab bar's 791-874 frame, so the
     /// old maxY-4 bound judged it "in band", the nudge swiped the wrong way and the tap was
     /// intercepted by the bar (CI hierarchy + recording, #179).
-    private func bottomClearBound(_ app: XCUIApplication, keyboard: XCUIElement?, surface: GeometrySurface) -> CGFloat {
+    private func bottomClearBound(_ app: XCUIApplication, keyboardTop: CGFloat?, surface: GeometrySurface) -> CGFloat {
         var bound = app.windows.firstMatch.frame.maxY - 4
-        if let keyboard { bound = min(bound, keyboard.frame.minY - 8) }
+        if let keyboardTop { bound = min(bound, keyboardTop - 8) }
         // The verified Log/Edit food navigation stack is a presented sheet. Its
         // keyboard and window bound its content; the underlying tab/accessory are
         // not part of that sheet. Keep both live checks for non-form screens,
@@ -133,17 +146,16 @@ final class NutritionDiaryUITests: XCTestCase {
                       navBar.buttons["nutritionDiary.save"].exists else { return false }
                 return element.isHittable
             }
-            let keyboard = app.keyboards.firstMatch
-            foodFormMark("geometry-keyboard-exists-start")
-            let keyboardUp = keyboard.exists
-            foodFormMark("geometry-keyboard-exists-return")
+            foodFormMark("geometry-keyboard-inset-start")
+            let keyboardTop = KeyboardInset.top(in: app)
+            foodFormMark("geometry-keyboard-inset-return")
             foodFormMark("geometry-bottom-start")
-            let bottomBound = bottomClearBound(app, keyboard: keyboardUp ? keyboard : nil, surface: surface)
+            let bottomBound = bottomClearBound(app, keyboardTop: keyboardTop, surface: surface)
             foodFormMark("geometry-bottom-return")
             if frame.midY >= topBound && frame.midY <= bottomBound {
                 if element.isHittable { return true }
                 blockedInBand += 1
-                if keyboardUp && !dismissedKeyboardForOcclusion && blockedInBand >= 3 {
+                if keyboardTop != nil && !dismissedKeyboardForOcclusion && blockedInBand >= 3 {
                     // A settled in-band frame that never becomes hittable is a phantom
                     // position: the cell renders under the keyboard while the AX tree
                     // serves its pre-keyboard layout (CI recording: 37s of re-measures on
@@ -165,7 +177,7 @@ final class NutritionDiaryUITests: XCTestCase {
                     Thread.sleep(forTimeInterval: 0.3)
                 }
             } else if frame.midY > bottomBound {
-                if keyboardUp && blockedUps >= 4 {
+                if keyboardTop != nil && blockedUps >= 4 {
                     // The form cannot rise the target past the keyboard by scrolling. This
                     // keyboard shows a Return key (CI recording, #179); tap it and require
                     // observable dismissal rather than assuming the gesture works.
@@ -192,8 +204,7 @@ final class NutritionDiaryUITests: XCTestCase {
         // failure shape), so it must not be returned unvalidated.
         guard element.exists, !element.frame.isEmpty, element.isHittable else { return false }
         let finalFrame = element.frame
-        let finalKeyboard = app.keyboards.firstMatch
-        let finalBottom = bottomClearBound(app, keyboard: finalKeyboard.exists ? finalKeyboard : nil, surface: surface)
+        let finalBottom = bottomClearBound(app, keyboardTop: KeyboardInset.top(in: app), surface: surface)
         return finalFrame.midY >= topBound && finalFrame.midY <= finalBottom
     }
 
@@ -244,7 +255,7 @@ final class NutritionDiaryUITests: XCTestCase {
 
     func testFoodDiaryOpensAndExplicitlyLogsFoodWithUnavailableValues() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-resetNutritionDiary"]
+        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-qaKeyboardTop"]
         foodFormMark("launch-start")
         app.launch()
         foodFormMark("launch-return")
@@ -331,7 +342,7 @@ final class NutritionDiaryUITests: XCTestCase {
     /// cause; any app-side fix must verify the real keyboard + picker user flow.
     func testFoodDiarySourcePickerKeyboardResignedDiagnostic() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-resetNutritionDiary"]
+        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-qaKeyboardTop"]
         app.launch()
         openDiary(app)
         openLogForm(app)
@@ -391,7 +402,7 @@ final class NutritionDiaryUITests: XCTestCase {
 
     func testDiaryShowsGoalPromptWhenGoalsUnconfiguredAndEmptyState() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-resetNutritionGoals"]
+        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-resetNutritionGoals", "-qaKeyboardTop"]
         app.launch()
         openDiary(app)
         // Goal-unconfigured and empty states are both visible without any setup.
@@ -402,7 +413,7 @@ final class NutritionDiaryUITests: XCTestCase {
 
     func testLogFoodRejectsNonPositiveQuantityWithVisibleError() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-resetNutritionDiary"]
+        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-qaKeyboardTop"]
         app.launch()
         openDiary(app)
         openLogForm(app)
@@ -423,7 +434,7 @@ final class NutritionDiaryUITests: XCTestCase {
 
     func testLogFoodSurfacesSaveFailure() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-failDiarySaves"]
+        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-failDiarySaves", "-qaKeyboardTop"]
         app.launch()
         openDiary(app)
         openLogForm(app)
@@ -458,7 +469,7 @@ final class NutritionDiaryUITests: XCTestCase {
     /// repeated layout checks of the retry presentation test into its execution budget.
     func testCancelledFailedSavesLeaveDiaryEmptyAfterRelaunch() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-failDiarySaves", "-qaNutritionPretapDiagnostic", "-qaStartupLivenessDiagnostic"]
+        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-failDiarySaves", "-qaNutritionPretapDiagnostic", "-qaStartupLivenessDiagnostic", "-qaKeyboardTop"]
         startupDiagnosticMark("initial-launch-start")
         app.launch()
         startupDiagnosticMark("initial-launch-end")
@@ -495,7 +506,7 @@ final class NutritionDiaryUITests: XCTestCase {
         XCTAssertTrue(scrollToHittable(app.staticTexts["Nothing logged"], in: app, surface: .diary), "Failed attempts must leave an empty diary")
         app.terminate()
         let relaunched = XCUIApplication()
-        relaunched.launchArguments = ["-UITesting", "-qaStartupLivenessDiagnostic"]
+        relaunched.launchArguments = ["-UITesting", "-qaStartupLivenessDiagnostic", "-qaKeyboardTop"]
         startupDiagnosticMark("relaunch-start")
         relaunched.launch()
         startupDiagnosticMark("relaunch-end")
@@ -509,7 +520,7 @@ final class NutritionDiaryUITests: XCTestCase {
 
     func testCorruptDiaryShowsErrorAndRecoversAfterBackupReset() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-seedCorruptNutritionDiary"]
+        app.launchArguments = ["-UITesting", "-seedCorruptNutritionDiary", "-qaKeyboardTop"]
         app.launch()
         openDiary(app)
         XCTAssertTrue(app.descendants(matching: .any)["nutritionDiary.corruptDataError"].waitForExistence(timeout: 5))
@@ -524,7 +535,7 @@ final class NutritionDiaryUITests: XCTestCase {
 
     func testCorruptGoalsShowLoadErrorWithRetry() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-seedCorruptNutritionGoals"]
+        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-seedCorruptNutritionGoals", "-qaKeyboardTop"]
         app.launch()
         openDiary(app)
         XCTAssertTrue(app.descendants(matching: .any)["nutritionDiary.goalsLoadError"].waitForExistence(timeout: 5))
@@ -533,7 +544,7 @@ final class NutritionDiaryUITests: XCTestCase {
 
     func testRecipeNutritionShowsIncompleteStateForUnmappedIngredient() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-qaNutritionFixtures"]
+        app.launchArguments = ["-UITesting", "-qaNutritionFixtures", "-qaKeyboardTop"]
         app.launch()
         // #642: the first tab is Today; the saved-recipe collection is one tap in.
         let libraryEntry = app.buttons["today.recipes"]
@@ -596,7 +607,7 @@ final class NutritionDiaryUITests: XCTestCase {
 
     func testLoggedEntryCanBeEditedAndShowsUpdatedValues() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-resetNutritionDiary"]
+        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-qaKeyboardTop"]
         app.launch()
         openDiary(app)
         openLogForm(app)
@@ -637,7 +648,7 @@ final class NutritionDiaryUITests: XCTestCase {
 
     func testThisWeekSectionShowsTotalsForLoggedEntries() throws {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITesting", "-resetNutritionDiary"]
+        app.launchArguments = ["-UITesting", "-resetNutritionDiary", "-qaKeyboardTop"]
         app.launch()
         openDiary(app)
 

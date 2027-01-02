@@ -19,8 +19,13 @@ enum ResetRPCError: LocalizedError, Equatable {
     /// 40001: caller generation is not the account's current generation. Discard stale
     /// local data and fetch a fresh snapshot; for a reset retry, verify status first.
     case staleGeneration
-    /// 42501 / 401 / 403: not the account owner, or the session is not accepted.
+    /// 401: the session was not accepted. The token is the problem, so signing in again is
+    /// the answer.
     case unauthorized
+    /// 42501 / 403: the server refused the write itself - a grant or row-level policy, not a
+    /// token. Signing in again cannot change it, so it must never be reported as an expired
+    /// session (that path clears the session and puts a destructive sign-out within reach).
+    case permissionDenied(String?)
     /// 22023 or a client-side contract violation: a programming error, not a user state.
     case invalidRequest(String)
     /// 404 / PGRST202: the RPC contract is not deployed on this backend.
@@ -34,6 +39,7 @@ enum ResetRPCError: LocalizedError, Equatable {
         switch self {
         case .staleGeneration: return "Account data was cleared elsewhere; fetch a fresh snapshot."
         case .unauthorized: return "Sign in again to continue."
+        case .permissionDenied(let d): return "The server refused this write" + (d.map { ": \($0)" } ?? ".")
         case .invalidRequest(let d): return "Invalid reset request: \(d)"
         case .contractMissing: return "This build needs an app update before account data can be cleared."
         case .outcomeUnverified(let d): return "The result couldn't be verified: \(d)"
@@ -70,7 +76,10 @@ final class AccountDataResetService {
         let pgcode = j?["code"] as? String ?? ""
         let message = j?["message"] as? String
         if code == 404 || pgcode == "PGRST202" { throw ResetRPCError.contractMissing }
-        if code == 401 || code == 403 || pgcode == "42501" { throw ResetRPCError.unauthorized }
+        // 401 is the token; 403 and 42501 are the server refusing the write itself. Reading
+        // the body's code is what keeps a permission refusal off the session-expired path.
+        if code == 401 { throw ResetRPCError.unauthorized }
+        if code == 403 || pgcode == "42501" { throw ResetRPCError.permissionDenied(message) }
         if pgcode == "40001" { throw ResetRPCError.staleGeneration }
         if pgcode == "22023" { throw ResetRPCError.invalidRequest(message ?? "") }
         if code >= 500 { throw ResetRPCError.outcomeUnverified(message ?? "HTTP \(code)") }

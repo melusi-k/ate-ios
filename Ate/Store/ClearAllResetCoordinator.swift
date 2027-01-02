@@ -200,7 +200,7 @@ final class ClearAllResetCoordinator {
             return await runCloudPhase(record, isResume: false)
         } catch let e as ResetRPCError {
             switch e {
-            case .unauthorized:
+            case .unauthorized, .permissionDenied(_):
                 return finish(.unavailable("Sign in again to clear your ate account data. Nothing has been cleared."))
             case .contractMissing:
                 return finish(.unavailable("Clear all needs an app update before it can run safely. Nothing has been cleared."))
@@ -269,7 +269,7 @@ final class ClearAllResetCoordinator {
                 // via a snapshot check before resuming. Never start a fresh request UUID
                 // automatically (protocol stage 6).
                 return finish(.serverOutcomeUnverified)
-            case .unauthorized:
+            case .unauthorized, .permissionDenied(_):
                 return finish(.unavailable("Sign in again to finish clearing your ate account data."))
             case .contractMissing:
                 if isResume {

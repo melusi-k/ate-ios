@@ -109,6 +109,8 @@ def unwrap_newer(path,text):
     return text
 import hashlib
 def restore(path,raw):
+    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup
+    raw = restore_offline_banner_lookup(path.split(':',1)[-1], raw)
     path=path.split(':',1)[-1]
     binary=isinstance(raw,bytes)
     if path!='AteUITests/JournalOpenStateUITests.swift':

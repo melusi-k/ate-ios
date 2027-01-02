@@ -4,6 +4,8 @@ import hashlib
 import json
 FIXTURE_SHA = '9012e77dcf40c51fd362d968023b9a0073b571a7625bbf67b5e3ecfebd621ab5'
 def restore(key, raw):
+    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup
+    raw = restore_offline_banner_lookup(key.split(':',1)[-1], raw)
     from live_query_capture_delta import restore as restore_live_query
     raw = restore_live_query(key, raw)
     if key.split(':', 1)[-1] != '.github/workflows/compile-check.yml':

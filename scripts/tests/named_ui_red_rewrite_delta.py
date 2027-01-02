@@ -3,6 +3,8 @@ from pathlib import Path
 import hashlib,json
 FIXTURE_SHA='4d334ecba48eca33f96f177209676fc32132b7a045fb4580caa3a7b6230b35a7'
 def restore(key,raw):
+ from offline_banner_lookup_delta import restore as restore_offline_banner_lookup
+ raw = restore_offline_banner_lookup(key.split(':',1)[-1], raw)
  path=key.split(':',1)[-1]
  payload=Path(__file__).with_name('named_ui_red_rewrite_inverse.json').read_bytes()
  assert hashlib.sha256(payload).hexdigest()==FIXTURE_SHA

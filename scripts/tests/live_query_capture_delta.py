@@ -4,6 +4,8 @@ import hashlib
 import json
 FIXTURE_SHA = '01131abe077872592d415aefb9917d7159f252b0c9a8d03df5417f8befd32908'
 def restore(key, raw):
+    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup
+    raw = restore_offline_banner_lookup(key.split(':',1)[-1], raw)
     from journal_delete_snapshot_delta import restore as restore_snapshot
     raw = restore_snapshot(key, raw)
     from cookplan_cancel_phase_delta import restore as restore_cancel_phases

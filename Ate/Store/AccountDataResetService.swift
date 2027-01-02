@@ -19,8 +19,15 @@ enum ResetRPCError: LocalizedError, Equatable {
     /// 40001: caller generation is not the account's current generation. Discard stale
     /// local data and fetch a fresh snapshot; for a reset retry, verify status first.
     case staleGeneration
-    /// 42501 / 401 / 403: not the account owner, or the session is not accepted.
+    /// 401: the session was not accepted. The token is the problem, so signing in again is
+    /// the answer.
     case unauthorized
+    /// 42501 / 403: the server refused the write itself - a grant or row-level policy, not a
+    /// token. Signing in again cannot change it, so it must never be reported as an expired
+    /// session (that path clears the session and puts a destructive sign-out within reach).
+    /// A 42501 that carries "Authentication required" is NOT this case: the same code also
+    /// means the session was not accepted, and that one stays on `.unauthorized`.
+    case permissionDenied(String?)
     /// 22023 or a client-side contract violation: a programming error, not a user state.
     case invalidRequest(String)
     /// 404 / PGRST202: the RPC contract is not deployed on this backend.
@@ -34,6 +41,7 @@ enum ResetRPCError: LocalizedError, Equatable {
         switch self {
         case .staleGeneration: return "Account data was cleared elsewhere; fetch a fresh snapshot."
         case .unauthorized: return "Sign in again to continue."
+        case .permissionDenied(let d): return "The server refused this write" + (d.map { ": \($0)" } ?? ".")
         case .invalidRequest(let d): return "Invalid reset request: \(d)"
         case .contractMissing: return "This build needs an app update before account data can be cleared."
         case .outcomeUnverified(let d): return "The result couldn't be verified: \(d)"
@@ -69,11 +77,24 @@ final class AccountDataResetService {
         let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         let pgcode = j?["code"] as? String ?? ""
         let message = j?["message"] as? String
+        // A server failure is decided on its status alone and comes FIRST: the server may have
+        // committed, so no body code can turn it into a session, permission or contract answer.
+        // A 5xx carrying 42501 and "Authentication required" must not clear a valid session.
+        if code >= 500 { throw ResetRPCError.outcomeUnverified(message ?? "HTTP \(code)") }
         if code == 404 || pgcode == "PGRST202" { throw ResetRPCError.contractMissing }
-        if code == 401 || code == 403 || pgcode == "42501" { throw ResetRPCError.unauthorized }
+        // 42501 is raised for two different things: a grant or row-level refusal, and the sync
+        // RPCs' own "Authentication required" when the session is not accepted. The code alone
+        // cannot tell them apart, so the body's message decides - and only a 42501, never the
+        // message by itself: an authentication failure stays on the session-expired path, where
+        // signing in IS the fix, and only a refusal of the write itself becomes permissionDenied.
+        // Production sends "Authentication required" for put_user_recipe,
+        // account_data_snapshot and clear_account_data, matched case-insensitively rather than as
+        // one exact string.
+        let authenticationRequired = pgcode == "42501" && (message ?? "").lowercased().contains("authentication required")
+        if code == 401 || authenticationRequired { throw ResetRPCError.unauthorized }
+        if code == 403 || pgcode == "42501" { throw ResetRPCError.permissionDenied(message) }
         if pgcode == "40001" { throw ResetRPCError.staleGeneration }
         if pgcode == "22023" { throw ResetRPCError.invalidRequest(message ?? "") }
-        if code >= 500 { throw ResetRPCError.outcomeUnverified(message ?? "HTTP \(code)") }
         throw ResetRPCError.http(code, message)
     }
 

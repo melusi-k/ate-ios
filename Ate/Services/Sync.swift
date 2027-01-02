@@ -90,6 +90,10 @@ struct SyncSnapshot: Equatable {
 
 enum SyncError: LocalizedError, Equatable {
     case tableMissing, unauthorized
+    /// The server refused the write itself (42501 / 403): a grant or row-level refusal, not an
+    /// expired token. Signing in again cannot change it, and it must never reach the
+    /// session-expired path, which clears the session and offers to remove local data.
+    case permissionDenied(String?)
     /// The account's data generation moved on the server (40001). The caller's rows are
     /// stale and must be re-read before anything else is written. Never retried at the
     /// same generation: that write is guaranteed to fail again.
@@ -112,6 +116,7 @@ enum SyncError: LocalizedError, Equatable {
         switch self {
         case .tableMissing: return "Cloud sync isn't set up on the server yet (user_recipes table missing)."
         case .unauthorized: return "Your session expired. Sign in again."
+        case .permissionDenied(_): return "Cloud sync was refused for this account: the server does not allow this write. Your recipes are safe on this iPhone and stay on it until this is fixed."
         case .staleGeneration: return "Your account data was cleared on another device. Latest pulled."
         case .remoteResetNeedsLocalErase: return "Your account was cleared on another device. This iPhone still holds a copy that can no longer sync. Open Account & sync to export it or replace it with the cleared account."
         case .outcomeUnverified(let d): return "The result couldn't be confirmed" + (d.isEmpty ? "." : ": \(d)")
@@ -120,16 +125,24 @@ enum SyncError: LocalizedError, Equatable {
         }
     }
 
-    /// The contract's own error map, carried over without reinterpretation: 42501/401/403
-    /// stay unauthorized, and only a missing RPC becomes a contract mismatch.
+    /// The contract's own error map, carried over without reinterpretation: 42501/403 are a
+    /// permission refusal, 401 is the session, and only a missing RPC becomes a contract
+    /// mismatch. The two failures need different answers, so they never share a case.
     init(_ e: ResetRPCError) {
         switch e {
         case .staleGeneration: self = .staleGeneration
         case .unauthorized: self = .unauthorized
+        case .permissionDenied(let d): self = .permissionDenied(d)
         case .contractMissing: self = .contractMismatch(nil)
         case .invalidRequest(let d): self = .http(422, d)
         case .outcomeUnverified(let d): self = .outcomeUnverified(d)
-        case .http(42501, _), .http(401, _), .http(403, _): self = .unauthorized
+        case .http(42501, let d):
+            // An unmapped 42501 with no message cannot be told apart from the RPCs' own
+            // "Authentication required", so it keeps the session path; one that carries a
+            // refusal message is the permission case.
+            self = (d?.lowercased().contains("authentication required") ?? true) ? .unauthorized : .permissionDenied(d)
+        case .http(403, let d): self = .permissionDenied(d)
+        case .http(401, _): self = .unauthorized
         case .http(let c, let d): self = .http(c, d)
         }
     }

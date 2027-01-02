@@ -1584,6 +1584,15 @@ final class AppStore {
             syncState = .failed(message)
             show(message, error: true, seconds: 5)
             BetaQA.shared.syncFailed("contract mismatch")
+        } catch SyncError.permissionDenied(let detail) {
+            guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
+            // The server refused the write, not the session. Keep the session and the local
+            // library exactly as they are, and never route this into expireSession(): that
+            // clears the session and offers to sign out and remove device-only recipes.
+            let message = SyncError.permissionDenied(detail).errorDescription ?? Self.syncPermissionDeniedMessage
+            syncState = .failed(message)
+            show(message, error: true, seconds: 5)
+            BetaQA.shared.syncFailed("permission refused" + (detail.map { ": \($0)" } ?? ""))
         } catch SyncError.unauthorized {
             guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }
             expireSession()
@@ -1620,6 +1629,8 @@ final class AppStore {
         show(Self.sessionExpiredMessage, error: true)
     }
     static let sessionExpiredMessage = "Your session expired — sign in again to keep syncing. Your recipes are safe on this iPhone."
+    /// A refused write, not an expired session: the cook is told the truth and nothing is cleared.
+    static let syncPermissionDeniedMessage = "Cloud sync was refused for this account: the server does not allow this write. Your recipes are safe on this iPhone and stay on it until this is fixed."
 
     /// True only when the whole bounded effect returns successfully. False does not
     /// imply rollback: the session/keychain/watch publish may already have partly run.

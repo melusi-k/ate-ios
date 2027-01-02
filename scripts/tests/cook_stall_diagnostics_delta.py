@@ -376,6 +376,8 @@ def _newer_dismiss(path,raw):
     try:return _restore_dismiss(path,raw)
     except AssertionError:return raw
 def restore(path,raw):
+    from sync_permission_delta import restore as restore_sync_permission
+    raw = restore_sync_permission(path, raw)
     from promo_grounding_delta import restore as restore_promo_grounding
     raw=restore_promo_grounding(path.split(':',1)[-1],raw)
     raw=_newer_dismiss(path,raw)

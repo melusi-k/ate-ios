@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib,re,unittest
 from promo_grounding_delta import restore as restore_promo_grounding
+from sync_permission_delta import restore as restore_sync_permission
 from prewarm_off_main_delta import restore,OLD_BACKEND,NEW_BACKEND,OLD_REQUIRED,NEW_REQUIRED,GUARD_FILES
 ROOT=Path(__file__).resolve().parents[2]
 BACKEND='Ate/Services/OnDeviceBackend.swift'
@@ -63,7 +64,7 @@ class PrewarmOffMainTests(unittest.TestCase):
         # Completion synchronization is explicit: no timing-based waiting anywhere in the native test.
         self.assertNotIn('Task.yield()',native)
         self.assertNotIn('Task.sleep',native)
-        required=restore_promo_grounding(REQUIRED,(ROOT/REQUIRED).read_text())
+        required=restore_promo_grounding(REQUIRED,restore_sync_permission(REQUIRED,(ROOT/REQUIRED).read_text()))
         parent=restore(REQUIRED,required)
         self.assertEqual(required,parent+'\n'.join(TESTS)+'\n')
         for name in TESTS:
@@ -105,7 +106,11 @@ class PrewarmOffMainTests(unittest.TestCase):
         # 1380+2=1382.
         # #511 adds 4 PastedPromoGroundingTests cases: the advert refused on the pasted-text and
         # screenshot paths, the grounded-only dish choices, and the shared refusal predicate.
-        self.assertEqual(total,1359+4+6+11+2+4,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases')
+        # #697 adds 5 SyncPermissionRefusalTests cases: the mapping both ways, the real push
+        # path, and syncNow keeping the session and the library on a refusal versus a 401.
+        # #698 adds 2 more: the same 42501 split on the body message, and that split end to end.
+        # The review scoping adds 1 more: a 5xx carrying the authentication text stays unverified.
+        self.assertEqual(total,1359+4+6+11+2+4+5+2+1,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases + 5 sync permission cases + 2 sync 42501 split cases + 1 sync 5xx case')
         # Era composition (merged with the cook-stall era): both imports, and the newer
         # prewarm restore nested innermost wherever both restores appear (newest strips first).
         for gf in ['scripts/tests/test_canonical_goals_property_wait.py',

@@ -1,0 +1,222 @@
+{
+ "Ate/Services/Sync.swift": {
+  "parent_sha": "710523538d558acb5afa946de1d3150f699a7468fa05163534c1e73f82ec1c58",
+  "current_sha": "5c4030c940da329add9852cbd4272eeab679c07b86ecd5325a05745ca1fa2e66",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    /// The server refused the write itself (42501 / 403): a grant or row-level refusal, not an\n    /// expired token. Signing in again cannot change it, and it must never reach the\n    /// session-expired path, which clears the session and offers to remove local data.\n    case permissionDenied(String?)\n",
+    "count": 1
+   },
+   {
+    "old": "",
+    "new": "        case .permissionDenied(_): return \"Cloud sync was refused for this account: the server does not allow this write. Your recipes are safe on this iPhone and stay on it until this is fixed.\"\n",
+    "count": 1
+   },
+   {
+    "old": "    /// The contract's own error map, carried over without reinterpretation: 42501/401/403\n    /// stay unauthorized, and only a missing RPC becomes a contract mismatch.\n",
+    "new": "    /// The contract's own error map, carried over without reinterpretation: 42501/403 are a\n    /// permission refusal, 401 is the session, and only a missing RPC becomes a contract\n    /// mismatch. The two failures need different answers, so they never share a case.\n",
+    "count": 1
+   },
+   {
+    "old": "",
+    "new": "        case .permissionDenied(let d): self = .permissionDenied(d)\n",
+    "count": 1
+   },
+   {
+    "old": "        case .http(42501, _), .http(401, _), .http(403, _): self = .unauthorized\n",
+    "new": "        case .http(42501, let d):\n            // An unmapped 42501 with no message cannot be told apart from the RPCs' own\n            // \"Authentication required\", so it keeps the session path; one that carries a\n            // refusal message is the permission case.\n            self = (d?.lowercased().contains(\"authentication required\") ?? true) ? .unauthorized : .permissionDenied(d)\n        case .http(403, let d): self = .permissionDenied(d)\n        case .http(401, _): self = .unauthorized\n",
+    "count": 1
+   }
+  ]
+ },
+ "Ate/Store/AccountDataResetService.swift": {
+  "parent_sha": "149997b803bc74766d9aedd1d3a0954b43c7d00b821092827e8cce12d01e00cd",
+  "current_sha": "731cb1fc40f4cdad875434b7d851fe71ab9c1aeb772dbe624aafe8ad5ab3ab53",
+  "fragments": [
+   {
+    "old": "import Foundation\n\n/// Typed client for the candidate account-data reset RPC contract\n/// (docs/implementation/clear-all/account_data_reset.sql). UNWIRED: no call sites yet;\n/// central binds this into sync/reset composition and the rollout that ships\n/// put_user_recipe clients before the direct-write revokes deploy.\n///\n/// Transport is INJECTED (`perform`) so fault fixtures can drive every failure mode\n/// without Net; production uses Net.data. Every function maps the PostgREST error body\n/// (`code` = the PL/pgSQL errcode) so no caller has to guess. For `clearAccount`, a lost\n/// response is NEVER treated as failure-or-success: the server may have committed, so\n/// callers get `.outcomeUnverified` and recover with the same request UUID (idempotent).\nstruct AccountSnapshot: Equatable {\n    let generation: Int64\n    let rows: [SyncRecord]\n}\n\nenum ResetRPCError: LocalizedError, Equatable {\n    /// 40001: caller generation is not the account's current generation. Discard stale\n    /// local data and fetch a fresh snapshot; for a reset retry, verify status first.\n    case staleGeneration\n    /// 42501 / 401 / 403: not the account owner, or the session is not accepted.\n    case unauthorized\n    /// 22023 or a client-side contract violation: a programming error, not a user state.\n    case invalidRequest(String)\n    /// 404 / PGRST202: the RPC contract is not deployed on this backend.\n    case contractMissing\n    /// Response lost or structurally untrustworthy: the server MAY have committed.\n    /// Never retried with a fresh request UUID.\n    case outcomeUnverified(String)\n    case http(Int, String?)\n\n    var errorDescription: String? {\n        switch self {\n        case .staleGeneration: return \"Account data was cleared elsewhere; fetch a fresh snapshot.\"\n        case .unauthorized: return \"Sign in again to continue.\"\n        case .invalidRequest(let d): return \"Invalid reset request: \\(d)\"\n        case .contractMissing: return \"This build needs an app update before account data can be cleared.\"\n        case .outcomeUnverified(let d): return \"The result couldn't be verified: \\(d)\"\n        case .http(let code, let d): return \"Server error \\(code): \\(d ?? \"\")\"\n        }\n    }\n}\n\nfinal class AccountDataResetService {\n    typealias Perform = (URLRequest) async throws -> (Data, URLResponse)\n\n    let baseURL: URL\n    let key: String\n    private let perform: Perform\n\n    init(baseURL: URL, key: String, perform: @escaping Perform = { try await Net.data(for: $0) }) {\n        self.baseURL = baseURL; self.key = key; self.perform = perform\n    }\n\n    private func rpc(_ name: String, session: AuthSession, body: [String: Any]) throws -> URLRequest {\n        var r = URLRequest(url: baseURL.appendingPathComponent(\"rest/v1/rpc/\\(name)\"))\n        r.httpMethod = \"POST\"\n        r.timeoutInterval = 20\n        Net.authorize(&r, key: key, bearer: session.accessToken)\n        r.setValue(\"application/json\", forHTTPHeaderField: \"Content-Type\")\n        r.httpBody = try JSONSerialization.data(withJSONObject: body)\n        return r\n    }\n\n    private func check(_ data: Data, _ resp: URLResponse) throws {\n        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0\n        if (200..<300).contains(code) { return }\n        let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]\n        let pgcode = j?[\"code\"] as? String ?? \"\"\n        let message = j?[\"message\"] as? String\n        if code == 404 || pgcode == \"PGRST202\" { throw ResetRPCError.contractMissing }\n        if code == 401 || code == 403 || pgcode == \"42501\" { throw ResetRPCError.unauthorized }\n        if pgcode == \"40001\" { throw ResetRPCError.staleGeneration }\n        if pgcode == \"22023\" { throw ResetRPCError.invalidRequest(message ?? \"\") }\n        if code >= 500 { throw ResetRPCError.outcomeUnverified(message ?? \"HTTP \\(code)\") }\n        throw ResetRPCError.http(code, message)\n    }\n\n    /// STRICT boundary row. The legacy SyncRecord decoder REPAIRS malformed fields\n    /// (updated_at -> 0 via Double/String fallback, deleted -> false), which would\n    /// fabricate account state at the reset boundary. This DTO accepts exact types\n    /// only; conversion to SyncRecord happens after validation, and the legacy\n    /// decoder is left unchanged for its existing callers.\n    private struct StrictSnapshotRow: Decodable {\n        let user_id: String\n        let kind: String\n        let id: String\n        let data: AnyJSON?\n        let updated_at: Int64\n        let deleted: Bool\n\n        enum CodingKeys: String, CodingKey { case user_id, kind, id, data, updated_at, deleted }\n\n        init(from decoder: Decoder) throws {\n            let c = try decoder.container(keyedBy: CodingKeys.self)\n            user_id = try c.decode(String.self, forKey: .user_id)\n            kind = try c.decode(String.self, forKey: .kind)\n            id = try c.decode(String.self, forKey: .id)\n            // The contract is full-shape: the data key must be present (null allowed).\n            // decodeIfPresent alone would accept a missing key as a malformed row.\n            guard c.contains(.data) else {\n                throw DecodingError.keyNotFound(CodingKeys.data,\n                    .init(codingPath: decoder.codingPath, debugDescription: \"missing data key\"))\n            }\n            data = try c.decodeIfPresent(AnyJSON.self, forKey: .data)\n            updated_at = try c.decode(Int64.self, forKey: .updated_at)   // no Double/String repair\n            deleted = try c.decode(Bool.self, forKey: .deleted)          // no default-to-false repair\n        }\n\n        var valid: Bool {\n            !user_id.isEmpty && !kind.isEmpty && !id.isEmpty && updated_at >= 0\n        }\n\n        var record: SyncRecord {\n            SyncRecord(user_id: user_id, kind: kind, id: id, data: data,\n                       updated_at: updated_at, deleted: deleted)\n        }\n    }\n\n    private struct SnapshotDTO: Decodable {\n        let generation: Int64\n        let rows: [StrictSnapshotRow]\n    }\n\n    /// Owner-scoped consistent snapshot: one RPC, generation and rows from the same lock.\n    /// STRICT: JSONDecoder rejects bool/fractional generations and malformed rows; any\n    /// structural doubt is `.outcomeUnverified`, never a fabricated empty account.\n    func snapshot(session: AuthSession) async throws -> AccountSnapshot {\n        let r = try rpc(\"account_data_snapshot\", session: session, body: [:])\n        let data: Data, resp: URLResponse\n        do { (data, resp) = try await perform(r) }\n        catch let e as ResetRPCError { throw e }\n        catch { throw ResetRPCError.outcomeUnverified(Net.friendly(error)) }\n        try check(data, resp)\n        guard let dto = try? JSONDecoder().decode(SnapshotDTO.self, from: data),\n              dto.generation >= 0,\n              dto.rows.allSatisfy(\\.valid) else {\n            throw ResetRPCError.outcomeUnverified(\"unreadable snapshot\")\n        }\n        return AccountSnapshot(generation: dto.generation, rows: dto.rows.map(\\.record))\n    }\n\n    /// The ONLY client write path once the direct-write revokes deploy. The caller's\n    /// generation is an explicit argument; a stale caller is rejected server-side.\n    /// Tombstone: pass deleted=true (data may be nil). `data` MUST be valid JSON when\n    /// present - an unparseable payload is refused BEFORE sending, never rewritten to null.\n    func putRecipe(session: AuthSession, callerGeneration: Int64, kind: String, id: String,\n                   data: Data?, updatedAt: Int64, deleted: Bool) async throws {\n        let dataObject: Any\n        if let data {\n            guard let parsed = try? JSONSerialization.jsonObject(with: data) else {\n                throw ResetRPCError.invalidRequest(\"payload for \\(kind)/\\(id) is not valid JSON; not sent\")\n            }\n            dataObject = parsed\n        } else {\n            dataObject = NSNull()\n        }\n        let r = try rpc(\"put_user_recipe\", session: session, body: [\n            \"p_caller_generation\": callerGeneration, \"p_kind\": kind, \"p_id\": id,\n            \"p_data\": dataObject, \"p_updated_at\": updatedAt, \"p_deleted\": deleted,\n        ])\n        let responseData: Data, resp: URLResponse\n        do { (responseData, resp) = try await perform(r) }\n        catch let e as ResetRPCError { throw e }\n        catch { throw ResetRPCError.outcomeUnverified(Net.friendly(error)) }\n        try check(responseData, resp)\n    }\n\n    /// Idempotent while requestID is the account's most recent reset request. Returns the\n    /// NEW generation; the caller persists it as the cloud receipt before allowing writes.\n    /// The receipt is validated: it must be exactly expectedGeneration + 1 (an idempotent\n    /// replay of OUR committed request returns the same value), anything else means the\n    /// account state is not what was requested and the outcome is unverified.\n    func clearAccount(session: AuthSession, requestID: UUID, expectedGeneration: Int64) async throws -> Int64 {\n        // Range guard BEFORE any request: expected+1 must not trap on Int64.max and a\n        // negative expectation is a contract violation, never sent.\n        guard expectedGeneration >= 0, expectedGeneration < Int64.max else {\n            throw ResetRPCError.invalidRequest(\"expectedGeneration \\(expectedGeneration) out of range\")\n        }\n        let r = try rpc(\"clear_account_data\", session: session, body: [\n            \"request_id\": requestID.uuidString.lowercased(), \"expected_generation\": expectedGeneration,\n        ])\n        let data: Data, resp: URLResponse\n        do { (data, resp) = try await perform(r) }\n        catch let e as ResetRPCError { throw e }\n        catch { throw ResetRPCError.outcomeUnverified(Net.friendly(error)) }\n        try check(data, resp)\n        guard let generation = try? JSONDecoder().decode(Int64.self, from: data), generation >= 0 else {\n            throw ResetRPCError.outcomeUnverified(\"missing generation receipt\")\n        }\n        guard generation == expectedGeneration + 1 else {\n            throw ResetRPCError.outcomeUnverified(\n                \"receipt generation \\(generation) does not follow expected \\(expectedGeneration)\")\n        }\n        return generation\n    }\n}\n",
+    "new": "import Foundation\n\n/// Typed client for the candidate account-data reset RPC contract\n/// (docs/implementation/clear-all/account_data_reset.sql). UNWIRED: no call sites yet;\n/// central binds this into sync/reset composition and the rollout that ships\n/// put_user_recipe clients before the direct-write revokes deploy.\n///\n/// Transport is INJECTED (`perform`) so fault fixtures can drive every failure mode\n/// without Net; production uses Net.data. Every function maps the PostgREST error body\n/// (`code` = the PL/pgSQL errcode) so no caller has to guess. For `clearAccount`, a lost\n/// response is NEVER treated as failure-or-success: the server may have committed, so\n/// callers get `.outcomeUnverified` and recover with the same request UUID (idempotent).\nstruct AccountSnapshot: Equatable {\n    let generation: Int64\n    let rows: [SyncRecord]\n}\n\nenum ResetRPCError: LocalizedError, Equatable {\n    /// 40001: caller generation is not the account's current generation. Discard stale\n    /// local data and fetch a fresh snapshot; for a reset retry, verify status first.\n    case staleGeneration\n    /// 401: the session was not accepted. The token is the problem, so signing in again is\n    /// the answer.\n    case unauthorized\n    /// 42501 / 403: the server refused the write itself - a grant or row-level policy, not a\n    /// token. Signing in again cannot change it, so it must never be reported as an expired\n    /// session (that path clears the session and puts a destructive sign-out within reach).\n    /// A 42501 that carries \"Authentication required\" is NOT this case: the same code also\n    /// means the session was not accepted, and that one stays on `.unauthorized`.\n    case permissionDenied(String?)\n    /// 22023 or a client-side contract violation: a programming error, not a user state.\n    case invalidRequest(String)\n    /// 404 / PGRST202: the RPC contract is not deployed on this backend.\n    case contractMissing\n    /// Response lost or structurally untrustworthy: the server MAY have committed.\n    /// Never retried with a fresh request UUID.\n    case outcomeUnverified(String)\n    case http(Int, String?)\n\n    var errorDescription: String? {\n        switch self {\n        case .staleGeneration: return \"Account data was cleared elsewhere; fetch a fresh snapshot.\"\n        case .unauthorized: return \"Sign in again to continue.\"\n        case .permissionDenied(let d): return \"The server refused this write\" + (d.map { \": \\($0)\" } ?? \".\")\n        case .invalidRequest(let d): return \"Invalid reset request: \\(d)\"\n        case .contractMissing: return \"This build needs an app update before account data can be cleared.\"\n        case .outcomeUnverified(let d): return \"The result couldn't be verified: \\(d)\"\n        case .http(let code, let d): return \"Server error \\(code): \\(d ?? \"\")\"\n        }\n    }\n}\n\nfinal class AccountDataResetService {\n    typealias Perform = (URLRequest) async throws -> (Data, URLResponse)\n\n    let baseURL: URL\n    let key: String\n    private let perform: Perform\n\n    init(baseURL: URL, key: String, perform: @escaping Perform = { try await Net.data(for: $0) }) {\n        self.baseURL = baseURL; self.key = key; self.perform = perform\n    }\n\n    private func rpc(_ name: String, session: AuthSession, body: [String: Any]) throws -> URLRequest {\n        var r = URLRequest(url: baseURL.appendingPathComponent(\"rest/v1/rpc/\\(name)\"))\n        r.httpMethod = \"POST\"\n        r.timeoutInterval = 20\n        Net.authorize(&r, key: key, bearer: session.accessToken)\n        r.setValue(\"application/json\", forHTTPHeaderField: \"Content-Type\")\n        r.httpBody = try JSONSerialization.data(withJSONObject: body)\n        return r\n    }\n\n    private func check(_ data: Data, _ resp: URLResponse) throws {\n        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0\n        if (200..<300).contains(code) { return }\n        let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]\n        let pgcode = j?[\"code\"] as? String ?? \"\"\n        let message = j?[\"message\"] as? String\n        // A server failure is decided on its status alone and comes FIRST: the server may have\n        // committed, so no body code can turn it into a session, permission or contract answer.\n        // A 5xx carrying 42501 and \"Authentication required\" must not clear a valid session.\n        if code >= 500 { throw ResetRPCError.outcomeUnverified(message ?? \"HTTP \\(code)\") }\n        if code == 404 || pgcode == \"PGRST202\" { throw ResetRPCError.contractMissing }\n        // 42501 is raised for two different things: a grant or row-level refusal, and the sync\n        // RPCs' own \"Authentication required\" when the session is not accepted. The code alone\n        // cannot tell them apart, so the body's message decides - and only a 42501, never the\n        // message by itself: an authentication failure stays on the session-expired path, where\n        // signing in IS the fix, and only a refusal of the write itself becomes permissionDenied.\n        // Production sends \"Authentication required\" for put_user_recipe,\n        // account_data_snapshot and clear_account_data, matched case-insensitively rather than as\n        // one exact string.\n        let authenticationRequired = pgcode == \"42501\" && (message ?? \"\").lowercased().contains(\"authentication required\")\n        if code == 401 || authenticationRequired { throw ResetRPCError.unauthorized }\n        if code == 403 || pgcode == \"42501\" { throw ResetRPCError.permissionDenied(message) }\n        if pgcode == \"40001\" { throw ResetRPCError.staleGeneration }\n        if pgcode == \"22023\" { throw ResetRPCError.invalidRequest(message ?? \"\") }\n        throw ResetRPCError.http(code, message)\n    }\n\n    /// STRICT boundary row. The legacy SyncRecord decoder REPAIRS malformed fields\n    /// (updated_at -> 0 via Double/String fallback, deleted -> false), which would\n    /// fabricate account state at the reset boundary. This DTO accepts exact types\n    /// only; conversion to SyncRecord happens after validation, and the legacy\n    /// decoder is left unchanged for its existing callers.\n    private struct StrictSnapshotRow: Decodable {\n        let user_id: String\n        let kind: String\n        let id: String\n        let data: AnyJSON?\n        let updated_at: Int64\n        let deleted: Bool\n\n        enum CodingKeys: String, CodingKey { case user_id, kind, id, data, updated_at, deleted }\n\n        init(from decoder: Decoder) throws {\n            let c = try decoder.container(keyedBy: CodingKeys.self)\n            user_id = try c.decode(String.self, forKey: .user_id)\n            kind = try c.decode(String.self, forKey: .kind)\n            id = try c.decode(String.self, forKey: .id)\n            // The contract is full-shape: the data key must be present (null allowed).\n            // decodeIfPresent alone would accept a missing key as a malformed row.\n            guard c.contains(.data) else {\n                throw DecodingError.keyNotFound(CodingKeys.data,\n                    .init(codingPath: decoder.codingPath, debugDescription: \"missing data key\"))\n            }\n            data = try c.decodeIfPresent(AnyJSON.self, forKey: .data)\n            updated_at = try c.decode(Int64.self, forKey: .updated_at)   // no Double/String repair\n            deleted = try c.decode(Bool.self, forKey: .deleted)          // no default-to-false repair\n        }\n\n        var valid: Bool {\n            !user_id.isEmpty && !kind.isEmpty && !id.isEmpty && updated_at >= 0\n        }\n\n        var record: SyncRecord {\n            SyncRecord(user_id: user_id, kind: kind, id: id, data: data,\n                       updated_at: updated_at, deleted: deleted)\n        }\n    }\n\n    private struct SnapshotDTO: Decodable {\n        let generation: Int64\n        let rows: [StrictSnapshotRow]\n    }\n\n    /// Owner-scoped consistent snapshot: one RPC, generation and rows from the same lock.\n    /// STRICT: JSONDecoder rejects bool/fractional generations and malformed rows; any\n    /// structural doubt is `.outcomeUnverified`, never a fabricated empty account.\n    func snapshot(session: AuthSession) async throws -> AccountSnapshot {\n        let r = try rpc(\"account_data_snapshot\", session: session, body: [:])\n        let data: Data, resp: URLResponse\n        do { (data, resp) = try await perform(r) }\n        catch let e as ResetRPCError { throw e }\n        catch { throw ResetRPCError.outcomeUnverified(Net.friendly(error)) }\n        try check(data, resp)\n        guard let dto = try? JSONDecoder().decode(SnapshotDTO.self, from: data),\n              dto.generation >= 0,\n              dto.rows.allSatisfy(\\.valid) else {\n            throw ResetRPCError.outcomeUnverified(\"unreadable snapshot\")\n        }\n        return AccountSnapshot(generation: dto.generation, rows: dto.rows.map(\\.record))\n    }\n\n    /// The ONLY client write path once the direct-write revokes deploy. The caller's\n    /// generation is an explicit argument; a stale caller is rejected server-side.\n    /// Tombstone: pass deleted=true (data may be nil). `data` MUST be valid JSON when\n    /// present - an unparseable payload is refused BEFORE sending, never rewritten to null.\n    func putRecipe(session: AuthSession, callerGeneration: Int64, kind: String, id: String,\n                   data: Data?, updatedAt: Int64, deleted: Bool) async throws {\n        let dataObject: Any\n        if let data {\n            guard let parsed = try? JSONSerialization.jsonObject(with: data) else {\n                throw ResetRPCError.invalidRequest(\"payload for \\(kind)/\\(id) is not valid JSON; not sent\")\n            }\n            dataObject = parsed\n        } else {\n            dataObject = NSNull()\n        }\n        let r = try rpc(\"put_user_recipe\", session: session, body: [\n            \"p_caller_generation\": callerGeneration, \"p_kind\": kind, \"p_id\": id,\n            \"p_data\": dataObject, \"p_updated_at\": updatedAt, \"p_deleted\": deleted,\n        ])\n        let responseData: Data, resp: URLResponse\n        do { (responseData, resp) = try await perform(r) }\n        catch let e as ResetRPCError { throw e }\n        catch { throw ResetRPCError.outcomeUnverified(Net.friendly(error)) }\n        try check(responseData, resp)\n    }\n\n    /// Idempotent while requestID is the account's most recent reset request. Returns the\n    /// NEW generation; the caller persists it as the cloud receipt before allowing writes.\n    /// The receipt is validated: it must be exactly expectedGeneration + 1 (an idempotent\n    /// replay of OUR committed request returns the same value), anything else means the\n    /// account state is not what was requested and the outcome is unverified.\n    func clearAccount(session: AuthSession, requestID: UUID, expectedGeneration: Int64) async throws -> Int64 {\n        // Range guard BEFORE any request: expected+1 must not trap on Int64.max and a\n        // negative expectation is a contract violation, never sent.\n        guard expectedGeneration >= 0, expectedGeneration < Int64.max else {\n            throw ResetRPCError.invalidRequest(\"expectedGeneration \\(expectedGeneration) out of range\")\n        }\n        let r = try rpc(\"clear_account_data\", session: session, body: [\n            \"request_id\": requestID.uuidString.lowercased(), \"expected_generation\": expectedGeneration,\n        ])\n        let data: Data, resp: URLResponse\n        do { (data, resp) = try await perform(r) }\n        catch let e as ResetRPCError { throw e }\n        catch { throw ResetRPCError.outcomeUnverified(Net.friendly(error)) }\n        try check(data, resp)\n        guard let generation = try? JSONDecoder().decode(Int64.self, from: data), generation >= 0 else {\n            throw ResetRPCError.outcomeUnverified(\"missing generation receipt\")\n        }\n        guard generation == expectedGeneration + 1 else {\n            throw ResetRPCError.outcomeUnverified(\n                \"receipt generation \\(generation) does not follow expected \\(expectedGeneration)\")\n        }\n        return generation\n    }\n}\n",
+    "count": 1
+   }
+  ]
+ },
+ "Ate/Store/AppStore.swift": {
+  "parent_sha": "23665c1e10d9a8ff963efde80816f5f7d2e5cae9d125fbb98e856d1074174bab",
+  "current_sha": "99c65a1bbce72bf6be4953df39a2e977a826683603850e66e20b6955e82b2910",
+  "fragments": [
+   {
+    "old": "",
+    "new": "        } catch SyncError.permissionDenied(let detail) {\n            guard syncOwnerStillCurrent() else { syncState = .failed(Self.syncInterruptedMessage); return }\n            // The server refused the write, not the session. Keep the session and the local\n            // library exactly as they are, and never route this into expireSession(): that\n            // clears the session and offers to sign out and remove device-only recipes.\n            let message = SyncError.permissionDenied(detail).errorDescription ?? Self.syncPermissionDeniedMessage\n            syncState = .failed(message)\n            show(message, error: true, seconds: 5)\n            BetaQA.shared.syncFailed(\"permission refused\" + (detail.map { \": \\($0)\" } ?? \"\"))\n",
+    "count": 1
+   },
+   {
+    "old": "",
+    "new": "    /// A refused write, not an expired session: the cook is told the truth and nothing is cleared.\n    static let syncPermissionDeniedMessage = \"Cloud sync was refused for this account: the server does not allow this write. Your recipes are safe on this iPhone and stay on it until this is fixed.\"\n",
+    "count": 1
+   }
+  ]
+ },
+ "Ate/Store/ClearAllResetCoordinator.swift": {
+  "parent_sha": "6a3b22cfda37b492608489b0d351bf3342ef645445f28925f154484edc1d221f",
+  "current_sha": "74ac577b5de33434ff782fab1ab6b04345ef9f4805bb3b61ef6cc0279565a4df",
+  "fragments": [
+   {
+    "old": "            case .unauthorized:\n",
+    "new": "            case .unauthorized, .permissionDenied(_):\n",
+    "count": 2
+   },
+   {
+    "old": "            case .unauthorized:\n",
+    "new": "            case .unauthorized, .permissionDenied(_):\n",
+    "count": 2
+   }
+  ]
+ },
+ "scripts/full-unit-required.txt": {
+  "parent_sha": "36da6d1860a7f92ddd65250db37486444e7ddbcdd75bd13c4b8e3f9fe2503144",
+  "current_sha": "31a38d76b66cba57861e0a88b926754f6a22409fcdff6af55dfbbb45939b1a28",
+  "fragments": [
+   {
+    "old": "",
+    "new": "SyncPermissionRefusalTests/testPermissionRefusalIsItsOwnFailureNotASessionExpiry\nSyncPermissionRefusalTests/testGenuine401KeepsTheSessionExpiredMapping\nSyncPermissionRefusalTests/testRealPushPathSurfacesThePermissionRefusalAsItsOwnError\nSyncPermissionRefusalTests/testSyncNowKeepsTheSessionAndTheLibraryWhenTheWriteIsRefused\nSyncPermissionRefusalTests/testSyncNowStillExpiresTheSessionOnAGenuine401\nSyncPermissionRefusalTests/testSameStatusCodeSplitsOnTheBodyMessage\nSyncPermissionRefusalTests/testAuthenticationRequired42501StillTakesTheSessionExpiredPath\nSyncPermissionRefusalTests/testServerFailureCarryingTheAuthenticationTextStaysUnverified\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/canonical_goals_property_wait_delta.py": {
+  "parent_sha": "d214757d3d0ba57027c495aad5033fa71706f7bbfc6fc16c75a1aebd4e360272",
+  "current_sha": "1c3ab08ce41f5577fbfc5a1991145d8526e6afe9585a574507c601244a599d38",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from sync_permission_delta import restore as restore_sync_permission\n    raw = restore_sync_permission(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/cook_stall_diagnostics_delta.py": {
+  "parent_sha": "e527f630b5a6eb253b5c2478d54f19dd688d63336e0bd3b4c14cf3e431adc140",
+  "current_sha": "7b72b3722c74f3216dcaf3f8dcd6b35e3866ab47ff913a4af876acb81b76131a",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from sync_permission_delta import restore as restore_sync_permission\n    raw = restore_sync_permission(path, raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/cookplan_cancel_dismiss_delta.py": {
+  "parent_sha": "5c28bfc0e170cf4f8d93ed0eac0a12ae9ccc08713af39650ca42ed0c8310471a",
+  "current_sha": "33e7a4db58c456f4bc8309603cc60c31c760719f520d4a78726d05be519a8f27",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from sync_permission_delta import restore as restore_sync_permission\n    raw = restore_sync_permission(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/journal_delete_snapshot_delta.py": {
+  "parent_sha": "45056c01249ca6ed236c2df9c499a2f3f0b2bd6f26143b13ed66cd5e568899ce",
+  "current_sha": "3103e87b420323a6988f060258bc73dc0a6e88790d0e7887815ca9dc0c50ba24",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from sync_permission_delta import restore as restore_sync_permission\n    raw = restore_sync_permission(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/journal_ui_host_handoff_delta.py": {
+  "parent_sha": "35d912691f8f4c92456b64d60d01cd1148b8bfaa09ddc2caecd25d32628fe3d3",
+  "current_sha": "1cc3820ee02eae6066bdfb564e656d1bdb8b6be0966c2a4c6ab6460e2f997ff5",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from sync_permission_delta import restore as restore_sync_permission\n    source = restore_sync_permission(path, source)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/prewarm_off_main_delta.py": {
+  "parent_sha": "ee5d38e1b7f6d05e57d1bc868e11929192919343baea113e84e727a5988abb7c",
+  "current_sha": "1dbd2d1506d46bd8117e71065791359c5edcc8d16067da15e3107fdb20cab1e3",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from sync_permission_delta import restore as restore_sync_permission\n    raw = restore_sync_permission(path, raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_cook_stall_diagnostics.py": {
+  "parent_sha": "b79a6eae3ccd674146dc7c30bb555daf9578fb8560a96bbcf35cb5e6820c27ac",
+  "current_sha": "4ec64445e6d6ac649197fb747f4e494d44a07683d7e079a0ccb70ded9833d3a6",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from sync_permission_delta import restore as restore_sync_permission\n",
+    "count": 1
+   },
+   {
+    "old": "            live = restore_dismiss(path, restore_promo_grounding(path, (ROOT / path).read_bytes()))\n",
+    "new": "            live = restore_dismiss(path, restore_promo_grounding(path, restore_sync_permission(path, (ROOT / path).read_bytes())))\n",
+    "count": 2
+   },
+   {
+    "old": "            live = restore_dismiss(path, restore_promo_grounding(path, (ROOT / path).read_bytes()))\n",
+    "new": "            live = restore_dismiss(path, restore_promo_grounding(path, restore_sync_permission(path, (ROOT / path).read_bytes())))\n",
+    "count": 2
+   }
+  ]
+ },
+ "scripts/tests/test_prewarm_off_main.py": {
+  "parent_sha": "dfac5bd2a4973785cc47fc23049b9841b53f4d540c468232b8cb59a4ef39d3e5",
+  "current_sha": "74748ae29536e1e5113fbccc681c90dc7866863cdc65d1f73bf303927dc93ed4",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from sync_permission_delta import restore as restore_sync_permission\n",
+    "count": 1
+   },
+   {
+    "old": "        required=restore_promo_grounding(REQUIRED,(ROOT/REQUIRED).read_text())\n",
+    "new": "        required=restore_promo_grounding(REQUIRED,restore_sync_permission(REQUIRED,(ROOT/REQUIRED).read_text()))\n",
+    "count": 1
+   },
+   {
+    "old": "        self.assertEqual(total,1359+4+6+11+2+4,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases')\n",
+    "new": "        # #697 adds 5 SyncPermissionRefusalTests cases: the mapping both ways, the real push\n        # path, and syncNow keeping the session and the library on a refusal versus a 401.\n        # #698 adds 2 more: the same 42501 split on the body message, and that split end to end.\n        # The review scoping adds 1 more: a 5xx carrying the authentication text stays unverified.\n        self.assertEqual(total,1359+4+6+11+2+4+5+2+1,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases + 5 sync permission cases + 2 sync 42501 split cases + 1 sync 5xx case')\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_promo_grounding.py": {
+  "parent_sha": "8e890e0c74eaabbb954d73487dbaa05ee5a983ca3bd8f7ddf65c9ad28df3170d",
+  "current_sha": "9c98b53d853cc8d3acab7e1741c9559225f595e323e9552165a2bad9c34f4c39",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from sync_permission_delta import restore as restore_sync_permission\n",
+    "count": 1
+   },
+   {
+    "old": "            live = (ROOT / path).read_text()\n",
+    "new": "            live = restore_sync_permission(path, (ROOT / path).read_text())\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_unit_lane_routing.py": {
+  "parent_sha": "e3afee1d983706d17fd1a53ab5e3282b97203134c2e6ae7dfaac645ee6866b7e",
+  "current_sha": "1fe65bb2398382fcfca84e31c06e93e2b470f1bc6b34ec4e3525ba3ef97e108d",
+  "fragments": [
+   {
+    "old": "",
+    "new": "        sync_permission = ['SyncPermissionRefusalTests/testPermissionRefusalIsItsOwnFailureNotASessionExpiry', 'SyncPermissionRefusalTests/testGenuine401KeepsTheSessionExpiredMapping', 'SyncPermissionRefusalTests/testRealPushPathSurfacesThePermissionRefusalAsItsOwnError', 'SyncPermissionRefusalTests/testSyncNowKeepsTheSessionAndTheLibraryWhenTheWriteIsRefused', 'SyncPermissionRefusalTests/testSyncNowStillExpiresTheSessionOnAGenuine401', 'SyncPermissionRefusalTests/testSameStatusCodeSplitsOnTheBodyMessage', 'SyncPermissionRefusalTests/testAuthenticationRequired42501StillTakesTheSessionExpiredPath', 'SyncPermissionRefusalTests/testServerFailureCarryingTheAuthenticationTextStaysUnverified']\n        union += sync_permission\n",
+    "count": 1
+   }
+  ]
+ }
+}

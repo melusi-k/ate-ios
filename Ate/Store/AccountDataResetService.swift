@@ -77,23 +77,24 @@ final class AccountDataResetService {
         let j = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         let pgcode = j?["code"] as? String ?? ""
         let message = j?["message"] as? String
+        // A server failure is decided on its status alone and comes FIRST: the server may have
+        // committed, so no body code can turn it into a session, permission or contract answer.
+        // A 5xx carrying 42501 and "Authentication required" must not clear a valid session.
+        if code >= 500 { throw ResetRPCError.outcomeUnverified(message ?? "HTTP \(code)") }
         if code == 404 || pgcode == "PGRST202" { throw ResetRPCError.contractMissing }
         // 42501 is raised for two different things: a grant or row-level refusal, and the sync
         // RPCs' own "Authentication required" when the session is not accepted. The code alone
-        // cannot tell them apart, so the body's message decides: an authentication failure stays
-        // on the session-expired path, where signing in IS the fix, and only a refusal of the
-        // write itself becomes permissionDenied. Production sends "Authentication required" for
-        // put_user_recipe, account_data_snapshot and clear_account_data, matched here on the
-        // body's message case-insensitively rather than on one exact string.
-        // Scoped to 42501 on purpose: the message alone must never reclassify another status,
-        // or a 5xx whose body happens to carry that text would clear a valid session instead of
-        // staying an unverified outcome.
+        // cannot tell them apart, so the body's message decides - and only a 42501, never the
+        // message by itself: an authentication failure stays on the session-expired path, where
+        // signing in IS the fix, and only a refusal of the write itself becomes permissionDenied.
+        // Production sends "Authentication required" for put_user_recipe,
+        // account_data_snapshot and clear_account_data, matched case-insensitively rather than as
+        // one exact string.
         let authenticationRequired = pgcode == "42501" && (message ?? "").lowercased().contains("authentication required")
         if code == 401 || authenticationRequired { throw ResetRPCError.unauthorized }
         if code == 403 || pgcode == "42501" { throw ResetRPCError.permissionDenied(message) }
         if pgcode == "40001" { throw ResetRPCError.staleGeneration }
         if pgcode == "22023" { throw ResetRPCError.invalidRequest(message ?? "") }
-        if code >= 500 { throw ResetRPCError.outcomeUnverified(message ?? "HTTP \(code)") }
         throw ResetRPCError.http(code, message)
     }
 

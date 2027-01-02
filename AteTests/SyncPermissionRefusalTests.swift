@@ -168,6 +168,21 @@ final class SyncPermissionRefusalTests: XCTestCase {
         XCTAssertTrue(store.recipes.contains { $0.id == "only-here" }, "expiring the session keeps the library")
     }
 
+    /// The authentication-required text only means anything with a 42501 behind it. A server
+    /// failure carrying the same words is still an unverified outcome, never a reason to clear a
+    /// valid session.
+    func testServerFailureCarryingTheAuthenticationTextStaysUnverified() async {
+        do {
+            try await pushThrough(service(503, Self.authenticationRequiredBody))
+            XCTFail("A server failure must not be reported as success")
+        } catch let e as ResetRPCError {
+            XCTAssertEqual(e, .outcomeUnverified("Authentication required"), "a 5xx stays unverified whatever its body says")
+            XCTAssertEqual(SyncError(e), .outcomeUnverified("Authentication required"))
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
+    }
+
     // MARK: the consequence
 
     func testSyncNowKeepsTheSessionAndTheLibraryWhenTheWriteIsRefused() async {

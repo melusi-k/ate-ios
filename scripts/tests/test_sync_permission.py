@@ -5,7 +5,7 @@ from sync_permission_delta import restore
 
 ROOT = Path(__file__).resolve().parents[2]
 PAYLOAD = ROOT / 'scripts/tests/sync_permission_inverse.json'
-FIXTURE_SHA = 'fd3fb0a91b6dfd46936924d6f301763bee4307fb37927255a644f9c7ed7dabda'
+FIXTURE_SHA = 'f92a78c6bb5b3e69a59937306b40102332fc9798d1d113e9a697941c3d2c5dbf'
 
 NATIVE = [
     'SyncPermissionRefusalTests/testPermissionRefusalIsItsOwnFailureNotASessionExpiry',
@@ -41,6 +41,12 @@ class SyncPermissionGuard(unittest.TestCase):
         self.assertIn('let authenticationRequired = pgcode == "42501" && (message ?? "").lowercased().contains("authentication required")', svc)
         self.assertIn('if code >= 500 { throw ResetRPCError.outcomeUnverified(message ?? "HTTP \(code)") }', svc,
                       'a server failure keeps its own arm, so the auth text cannot clear a session from a 5xx')
+        self.assertLess(svc.index('if code >= 500 { throw ResetRPCError.outcomeUnverified'),
+                        svc.index('let authenticationRequired'),
+                        'the 5xx arm is decided on status before any body code can claim it')
+        self.assertLess(svc.index('if code >= 500 { throw ResetRPCError.outcomeUnverified'),
+                        svc.index('if code == 403 || pgcode == "42501"'),
+                        'and before the permission arm too')
         self.assertIn('if code == 401 || authenticationRequired { throw ResetRPCError.unauthorized }', svc)
         self.assertIn('if code == 403 || pgcode == "42501" { throw ResetRPCError.permissionDenied(message) }', svc)
         self.assertLess(svc.index('if code == 401 || authenticationRequired'),
@@ -54,7 +60,9 @@ class SyncPermissionGuard(unittest.TestCase):
         sync = (ROOT / 'Ate/Services/Sync.swift').read_text()
         self.assertIn('case permissionDenied(String?)', sync)
         self.assertIn('case .permissionDenied(let d): self = .permissionDenied(d)', sync)
-        self.assertIn('case .http(42501, let d), .http(403, let d): self = .permissionDenied(d)', sync)
+        self.assertIn('self = (d?.lowercased().contains("authentication required") ?? true) ? .unauthorized : .permissionDenied(d)', sync,
+                      'an unmapped 42501 with no message keeps the session path, as the existing fence test requires')
+        self.assertIn('case .http(403, let d): self = .permissionDenied(d)', sync)
         self.assertIn('case .http(401, _): self = .unauthorized', sync)
 
     def test_the_refusal_never_reaches_the_session_expired_path(self):

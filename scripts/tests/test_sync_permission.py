@@ -5,7 +5,7 @@ from sync_permission_delta import restore
 
 ROOT = Path(__file__).resolve().parents[2]
 PAYLOAD = ROOT / 'scripts/tests/sync_permission_inverse.json'
-FIXTURE_SHA = 'eba8ca5cd02500fec75b0f604c24e33648601e9c0b160b862ec8fa3c2ecbd87e'
+FIXTURE_SHA = 'fd3fb0a91b6dfd46936924d6f301763bee4307fb37927255a644f9c7ed7dabda'
 
 NATIVE = [
     'SyncPermissionRefusalTests/testPermissionRefusalIsItsOwnFailureNotASessionExpiry',
@@ -38,7 +38,9 @@ class SyncPermissionGuard(unittest.TestCase):
 
     def test_status_and_body_code_are_read_separately(self):
         svc = (ROOT / 'Ate/Store/AccountDataResetService.swift').read_text()
-        self.assertIn('let authenticationRequired = (message ?? "").lowercased().contains("authentication required")', svc)
+        self.assertIn('let authenticationRequired = pgcode == "42501" && (message ?? "").lowercased().contains("authentication required")', svc)
+        self.assertIn('if code >= 500 { throw ResetRPCError.outcomeUnverified(message ?? "HTTP \(code)") }', svc,
+                      'a server failure keeps its own arm, so the auth text cannot clear a session from a 5xx')
         self.assertIn('if code == 401 || authenticationRequired { throw ResetRPCError.unauthorized }', svc)
         self.assertIn('if code == 403 || pgcode == "42501" { throw ResetRPCError.permissionDenied(message) }', svc)
         self.assertLess(svc.index('if code == 401 || authenticationRequired'),
@@ -87,7 +89,9 @@ class SyncPermissionGuard(unittest.TestCase):
                       'XCTAssertTrue(store.recipes.contains { $0.id == "only-here" }',
                       '"code":"42501","message":"Authentication required"',
                       'XCTAssertEqual(e, .unauthorized, "42501 carrying Authentication required is the session, not the grant")',
-                      'func testAuthenticationRequired42501StillTakesTheSessionExpiredPath() async {']:
+                      'func testAuthenticationRequired42501StillTakesTheSessionExpiredPath() async {',
+                      'func testServerFailureCarryingTheAuthenticationTextStaysUnverified() async {',
+                      'XCTAssertEqual(e, .outcomeUnverified("Authentication required")']:
             self.assertIn(token, native)
         required = (ROOT / 'scripts/full-unit-required.txt').read_text().splitlines()
         for name in NATIVE:

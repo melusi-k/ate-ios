@@ -1,0 +1,270 @@
+{
+ "AteUITests/AteUITests.swift": {
+  "parent_sha": "120d5027bd2c39dfa12311b33e31e4ee57bcc945b86188dec1d563613f097637",
+  "current_sha": "2d4ba21596ec83e59bc9fbfdd4c40fe2c7b9a91c5904f7e0ba244a241bd4112f",
+  "fragments": [
+   {
+    "old": "        wait(app.descendants(matching: .any)[\"offlineBanner\"].firstMatch, 8)\n",
+    "new": "        wait(app.staticTexts[\"offlineBanner\"].firstMatch, 8)\n",
+    "count": 1
+   }
+  ]
+ },
+ "AteUITests/CoverageUITests.swift": {
+  "parent_sha": "62ea581904d2f41b0f1755593592415fc35d2a3518545da7947ec4be9005689f",
+  "current_sha": "7a3a3d5c1ebc5302867eb7a4c440f1a87564e9ef01f60a3f691ba4aa61ece725",
+  "fragments": [
+   {
+    "old": "        let banner = app.descendants(matching: .any)[\"offlineBanner\"].firstMatch\n",
+    "new": "        let banner = app.staticTexts[\"offlineBanner\"].firstMatch\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/add_generation_deadline_delta.py": {
+  "parent_sha": "7cb6fe6e36679db4ea8e5380a75c7cc5629b16a5e6215e8a86f02589207450d0",
+  "current_sha": "00c22038570218075430144604bcd2d55e1314a0fe16eac0cca52c03729ac7cf",
+  "fragments": [
+   {
+    "old": "    text = restore_promo_grounding(path, text)\n",
+    "new": "    text = restore_promo_grounding(path.split(':',1)[-1], text)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/add_prompt_source_delta.py": {
+  "parent_sha": "8b9829f8469d29f3dba75d7e5559f9c2b78cf292b667695a7909824f4d618658",
+  "current_sha": "7a77034d9f81fb4adc8a3427d4d9cb7d420a9d771346a3e4dfda0701c89cfd40",
+  "fragments": [
+   {
+    "old": "    text = restore_promo_grounding(path, text)\n",
+    "new": "    text = restore_promo_grounding(path.split(':',1)[-1], text)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/cook_entry_sample_delta.py": {
+  "parent_sha": "5d6799c6a85440b54b2460027d34957b636bbb5e0960e22299c2507279413663",
+  "current_sha": "bae9939ea44e078aea10e612078e8f11efd420ffa5cb1e9382ee8dfacb119dc9",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n    raw = restore_offline_banner_lookup(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/cook_recorded_recipe_query_delta.py": {
+  "parent_sha": "af62a3233cae3c060ac242023449305cb45f953ede21e68ed6686a21ea6ce5df",
+  "current_sha": "c5b16bacdc46dd8c6edf2223f49cccd575b2746f739069a6323b2bc6332dfb50",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n    raw = restore_offline_banner_lookup(path.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/cook_stall_diagnostics_delta.py": {
+  "parent_sha": "e527f630b5a6eb253b5c2478d54f19dd688d63336e0bd3b4c14cf3e431adc140",
+  "current_sha": "7b4eb51d5a36c3eb5df6da72b9cb2523cf3c831de398be17392e90f8eb45a2b2",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n    raw = restore_offline_banner_lookup(path.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/export_target_readiness_delta.py": {
+  "parent_sha": "0e85508d60e7d880557e28aa1b5b9b22654b57a0ca129bd733abafac44d2a2c5",
+  "current_sha": "0884b6ed18a8286233934cfee5f064ba9f2d54dbf99cfa0f833b56dfa63b96fb",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n    raw = restore_offline_banner_lookup(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/group28_swipe_target_delta.py": {
+  "parent_sha": "8ad9f5382d82f4096f4ac60ecb48dc369e2930efbc02670e740a6a6cc331213f",
+  "current_sha": "3ec2917cafbb46c1e579dc4495bbb877c8325ea4ecbdad374c2ec98bb851fa6a",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n    raw = restore_offline_banner_lookup(path.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/journal_entry_typed_query_delta.py": {
+  "parent_sha": "860aef1839bef5a7e8c1aaebc6950a7f160d0ebd9026b02511134fccc04eba56",
+  "current_sha": "ae6019a7e1a56a359ec96875c9b2c4c7b2944aa000ee73473bb0d02add588a19",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n    raw = restore_offline_banner_lookup(path.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/journal_ui_host_handoff_delta.py": {
+  "parent_sha": "35d912691f8f4c92456b64d60d01cd1148b8bfaa09ddc2caecd25d32628fe3d3",
+  "current_sha": "0418bfe093b42c079caa4d02aad6544b97e737b3622223c96e79acf9fdb84bee",
+  "fragments": [
+   {
+    "old": "    source = restore_promo_grounding(path, source)\n",
+    "new": "    source = restore_promo_grounding(path.split(':',1)[-1], source)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/live_query_capture_delta.py": {
+  "parent_sha": "a8bbbbc81a9e7b1dc41546977dc5f41fc625e57aed8d63f7bac59eb7508ce6c8",
+  "current_sha": "a34c5312b10c28c3f5845bb14826371e75904f81566c9c2bda6cd152a742f800",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n    raw = restore_offline_banner_lookup(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/named_ui_red_rewrite_delta.py": {
+  "parent_sha": "bc888c6b62dfe1b71ed9b20edccc5de174b5ccc114ae6a1d4346f15373b9e71b",
+  "current_sha": "b7f5b62b3facbe25d2d00bb2cbdea41e12be76237deaa1c4791cbe8106b0d0a4",
+  "fragments": [
+   {
+    "old": "",
+    "new": " from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n raw = restore_offline_banner_lookup(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/prompt_draft_boundary_delta.py": {
+  "parent_sha": "85a1e304c01bc73f179453a7a1fa4e88e5715b90f7740ea5ea10cd0b35fc1341",
+  "current_sha": "2c51bf00aa98db475dd07c70b66303b9d1fd4e8fe47d4cac2ec867fd84e1717e",
+  "fragments": [
+   {
+    "old": "    text = restore_promo_grounding(path, text)\n",
+    "new": "    text = restore_promo_grounding(path.split(':',1)[-1], text)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/recipe_streaming_delta.py": {
+  "parent_sha": "1fb855abbddd6606fb71d7d217022cc5db9377e8a1f7c99ae5874dfe128149ea",
+  "current_sha": "bc9713f8b267d93deb66c858182e98f404f002e13bd6dae0c9293dc3bcdf9343",
+  "fragments": [
+   {
+    "old": "    raw = restore_promo_grounding(path, raw)\n",
+    "new": "    raw = restore_promo_grounding(path.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/source_refusal_route_delta.py": {
+  "parent_sha": "78d7f6675a4c3e805826b10df98abbb403ed624adb421a4f36f31672b0dd2f33",
+  "current_sha": "42d247cf5bf81c710c2354a58b8c6691cc983d9c0d4c4b2ba0dfdc31017d14c8",
+  "fragments": [
+   {
+    "old": " raw = restore_promo_grounding(path, raw)\n",
+    "new": " raw = restore_promo_grounding(path.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/source_refusal_wording_delta.py": {
+  "parent_sha": "1177eb75d8528bdb012a1bdf3a23b9cc31e2da2a21fd27c94bef6d31afe4bac7",
+  "current_sha": "f38176730f888b153d9c501170e6eec19777a5ef62327329edc2e11d58a5ca51",
+  "fragments": [
+   {
+    "old": " raw = restore_promo_grounding(path, raw)\n",
+    "new": " raw = restore_promo_grounding(path.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/suggest_new_recipe_entry_delta.py": {
+  "parent_sha": "b147e2c86c20d2db37d514610fcbabd73abadd55df6b6ff6eb2f9443926e7948",
+  "current_sha": "2a4337bd95ed8599902e8bf49c802fb3e87c5ad7b09fb9fe178d70ecd9cf484b",
+  "fragments": [
+   {
+    "old": " raw = restore_promo_grounding(path, raw)\n",
+    "new": " raw = restore_promo_grounding(path.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_cook_stall_diagnostics.py": {
+  "parent_sha": "b79a6eae3ccd674146dc7c30bb555daf9578fb8560a96bbcf35cb5e6820c27ac",
+  "current_sha": "23e86df811b24ac6a448200c99626dafce68dacfba61895bec89d7fd8b4c68ad",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n",
+    "count": 1
+   },
+   {
+    "old": "            live = restore_dismiss(path, restore_promo_grounding(path, (ROOT / path).read_bytes()))\n",
+    "new": "            live = restore_dismiss(path, restore_promo_grounding(path, restore_offline_banner_lookup(path, (ROOT / path).read_bytes())))\n",
+    "count": 2
+   },
+   {
+    "old": "            live = restore_dismiss(path, restore_promo_grounding(path, (ROOT / path).read_bytes()))\n",
+    "new": "            live = restore_dismiss(path, restore_promo_grounding(path, restore_offline_banner_lookup(path, (ROOT / path).read_bytes())))\n",
+    "count": 2
+   }
+  ]
+ },
+ "scripts/tests/test_promo_grounding.py": {
+  "parent_sha": "8e890e0c74eaabbb954d73487dbaa05ee5a983ca3bd8f7ddf65c9ad28df3170d",
+  "current_sha": "ca3718e8dec4ceb3beae77aebdceddc7033e7b77ee811d6f517fd582dce74ca8",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n",
+    "count": 1
+   },
+   {
+    "old": "            live = (ROOT / path).read_text()\n",
+    "new": "            live = restore_offline_banner_lookup(path, (ROOT / path).read_text())\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/today_tab_ui_delta.py": {
+  "parent_sha": "c4aa5babf5811bf251f79f2541be3881f773fc4312a1a5094f59f7c07c338042",
+  "current_sha": "a19a7174d4f14b04d61d93bb5b308de9536842bccdb39e37ffbaa0c6c677fc06",
+  "fragments": [
+   {
+    "old": "",
+    "new": " from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n raw = restore_offline_banner_lookup(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/ui_progress_stream_delta.py": {
+  "parent_sha": "8ac2e37e009c2340399af7f0c1abfb61277133e29e278d00cd0dbbc81dc0534b",
+  "current_sha": "d13511614a174be1f3783e2e00f00639b5f0ef97150becad23a7cf2a7743aa7e",
+  "fragments": [
+   {
+    "old": "",
+    "new": " from offline_banner_lookup_delta import restore as restore_offline_banner_lookup\n raw = restore_offline_banner_lookup(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/verified_paste_import_delta.py": {
+  "parent_sha": "382a6f722139f86d31bb2ce3fff6d48f20d46d62398ecadac03a1441c30eef4a",
+  "current_sha": "562e07d4ffc42f63ee9ba8ee48aa027fdc2e06b10600d3a8719d494b004186bc",
+  "fragments": [
+   {
+    "old": "    raw = restore_promo_grounding(path, raw)\n",
+    "new": "    raw = restore_promo_grounding(path.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ }
+}

@@ -4,7 +4,7 @@ import hashlib,json
 FIXTURE_SHA='c9c47f10d433eebb512382c9a32b30164ea27c9c3b810ec2918be74bbdd25794'
 def restore(path,raw):
     from promo_grounding_delta import restore as restore_promo_grounding
-    raw = restore_promo_grounding(path, raw)
+    raw = restore_promo_grounding(path.split(':',1)[-1], raw)
     from suggest_review_buttons_delta import restore as restore_buttons
     raw = restore_buttons(path,raw)
     from row_metadata_style_delta import restore as restore_row

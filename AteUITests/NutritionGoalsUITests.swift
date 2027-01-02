@@ -5,7 +5,7 @@ final class NutritionGoalsUITests: XCTestCase {
         let app = XCUIApplication()
         // Reset leftover goal state (including a corrupt store seeded by another suite) so
         // this suite starts from a clean, loadable configuration.
-        app.launchArguments = ["-UITesting"]
+        app.launchArguments = ["-UITesting", "-qaKeyboardTop"]
         if resetGoals { app.launchArguments.append("-resetNutritionGoals") }
         app.launch()
         let settings = app.tabBars.buttons["Settings"]
@@ -21,15 +21,28 @@ final class NutritionGoalsUITests: XCTestCase {
     /// only when the measured centre sits inside the clear band and the element is hittable;
     /// callers assert before tapping, so exhaustion fails loudly instead of tapping blind.
 
+    /// The keyboard's top edge as the app reports it (#702). One indexed element read, not an
+    /// app-wide `app.keyboards` query: that query is a blocking snapshot inside this loop, and a
+    /// single AX stall at it cost three 31s timeouts and failed the test on a query that has
+    /// nothing to do with what the test proves. The number is the system's own keyboard end
+    /// frame, published by the app's DEBUG-only probe; nil means no keyboard is up.
+    private enum KeyboardInset {
+        static func top(in app: XCUIApplication) -> CGFloat? {
+            let probe = app.staticTexts["qa.keyboardTop"]
+            guard probe.exists, let value = Double(probe.label), value > 0 else { return nil }
+            return CGFloat(value)
+        }
+    }
+
     /// Bottom edge of the tappable band, measured from the chrome actually on screen: the
     /// floating tab bar and, at tab roots, the Add accessory floating above it. A fixed
     /// offset let rows resting behind that chrome count as reachable - on the CI simulator
     /// the Food diary row's centre sat at y=869, inside the tab bar's 791-874 frame, so the
     /// old maxY-4 bound judged it "in band", the nudge swiped the wrong way and the tap was
     /// intercepted by the bar (CI hierarchy + recording, #179).
-    private func bottomClearBound(_ app: XCUIApplication, keyboard: XCUIElement?) -> CGFloat {
+    private func bottomClearBound(_ app: XCUIApplication, keyboardTop: CGFloat?) -> CGFloat {
         var bound = app.windows.firstMatch.frame.maxY - 4
-        if let keyboard { bound = min(bound, keyboard.frame.minY - 8) }
+        if let keyboardTop { bound = min(bound, keyboardTop - 8) }
         let tabBar = app.tabBars.firstMatch
         if tabBar.exists && !tabBar.frame.isEmpty && tabBar.isHittable { bound = min(bound, tabBar.frame.minY - 4) }
         let accessory = app.buttons["accessoryAdd"]
@@ -71,9 +84,8 @@ final class NutritionGoalsUITests: XCTestCase {
             // and hittability are read (CI: not-hittable verdict on a fully visible field
             // during scroll settling fed the sourceName oscillation, #179).
             let frame = settledFrame(of: element)
-            let keyboard = app.keyboards.firstMatch
-            let keyboardUp = keyboard.exists
-            let bottomBound = bottomClearBound(app, keyboard: keyboardUp ? keyboard : nil)
+            let keyboardTop = KeyboardInset.top(in: app)
+            let bottomBound = bottomClearBound(app, keyboardTop: keyboardTop)
             if frame.midY >= topBound && frame.midY <= bottomBound {
                 if element.isHittable { return true }
                 // In band but not tappable after settling: re-measure instead of swiping.
@@ -82,7 +94,7 @@ final class NutritionGoalsUITests: XCTestCase {
                 // keyboard left over the diary, #179).
                 Thread.sleep(forTimeInterval: 0.3)
             } else if frame.midY > bottomBound {
-                if keyboardUp && blockedUps >= 4 {
+                if keyboardTop != nil && blockedUps >= 4 {
                     // The form cannot rise the target past the keyboard by scrolling. This
                     // keyboard shows a Return key (CI recording, #179); tap it and require
                     // observable dismissal rather than assuming the gesture works.
@@ -105,8 +117,7 @@ final class NutritionGoalsUITests: XCTestCase {
         }
         guard element.exists, !element.frame.isEmpty, element.isHittable else { return false }
         let finalFrame = element.frame
-        let finalKeyboard = app.keyboards.firstMatch
-        let finalBottom = bottomClearBound(app, keyboard: finalKeyboard.exists ? finalKeyboard : nil)
+        let finalBottom = bottomClearBound(app, keyboardTop: KeyboardInset.top(in: app))
         return finalFrame.midY >= topBound && finalFrame.midY <= finalBottom
     }
 

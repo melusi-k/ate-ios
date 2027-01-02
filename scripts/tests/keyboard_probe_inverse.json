@@ -1,0 +1,298 @@
+{
+ "Ate/App/AteApp.swift": {
+  "parent_sha": "ec6d8df5eb7afd4f0339ed7402deef800aec7becaa720749a19e35288a2bc232",
+  "current_sha": "e42b0a244d7e2a3c9b6e8342b11139816d8c1f44dd7e1bfccbb638448a313c05",
+  "fragments": [
+   {
+    "old": "",
+    "new": "        KeyboardTopProbe.startIfRequested()\n",
+    "count": 1
+   },
+   {
+    "old": "",
+    "new": "                #if DEBUG\n                if KeyboardTopProbe.isEnabled {\n                    Text(\"\\(Int(KeyboardTopProbe.top))\").font(.system(size: 6)).opacity(0.05)\n                        .accessibilityIdentifier(KeyboardTopProbe.identifier).allowsHitTesting(false)\n                }\n                #endif\n",
+    "count": 1
+   },
+   {
+    "old": "",
+    "new": "/// UI-test-only keyboard geometry (#702). Reports the keyboard's own end frame from the same\n/// four notifications SearchFocusDiagnostic observes, so a UI test can ask how far up the\n/// keyboard is with one indexed element read instead of an app-wide AX keyboard query, which\n/// can stall the snapshot service for 30s and fail a test that has nothing to do with it.\n/// Inert unless -qaKeyboardTop is passed, and absent from release builds.\n@MainActor enum KeyboardTopProbe {\n    static let identifier = \"qa.keyboardTop\"\n    private static var tokens: [NSObjectProtocol] = []\n    private(set) static var top: CGFloat = 0\n\n    /// Exists only when the launch argument asks for it: no other run pays for it.\n    static var isEnabled: Bool {\n        AppConfig.isUITesting && ProcessInfo.processInfo.arguments.contains(\"-qaKeyboardTop\")\n    }\n\n    static func startIfRequested() {\n        guard isEnabled, tokens.isEmpty else { return }\n        let shown: [Notification.Name] = [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification]\n        let hidden: [Notification.Name] = [UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification]\n        for name in shown + hidden {\n            tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in\n                MainActor.assumeIsolated { record(hidden: hidden.contains(name), note: note) }\n            })\n        }\n    }\n\n    /// The system's own keyboard frame, not a guess: the same payload the AX keyboard carries.\n    private static func record(hidden: Bool, note: Notification) {\n        let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero\n        top = hidden ? 0 : max(0, frame.minY)\n    }\n}\n#endif\n\n#if DEBUG\n",
+    "count": 1
+   }
+  ]
+ },
+ "AteUITests/NutritionDiaryUITests.swift": {
+  "parent_sha": "79a1e6d3ab2956c92d05c62ca488434a9baf39964d8b4593908f6195068ee7c4",
+  "current_sha": "d2757c564974cd7a28ea412a876e5456e5ebb92918ea54795eeb8afb499eab91",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    /// The keyboard's top edge as the app reports it (#702). One indexed element read, not an\n    /// app-wide `app.keyboards` query: that query is a blocking snapshot inside this loop, and a\n    /// single AX stall at it cost three 31s timeouts and failed the test on a query that has\n    /// nothing to do with what the test proves. The number is the system's own keyboard end\n    /// frame, published by the app's DEBUG-only probe; nil means no keyboard is up.\n    private enum KeyboardInset {\n        static func top(in app: XCUIApplication) -> CGFloat? {\n            let probe = app.staticTexts[\"qa.keyboardTop\"]\n            guard probe.exists, let value = Double(probe.label), value > 0 else { return nil }\n            return CGFloat(value)\n        }\n    }\n\n",
+    "count": 1
+   },
+   {
+    "old": "    private func bottomClearBound(_ app: XCUIApplication, keyboard: XCUIElement?, surface: GeometrySurface) -> CGFloat {\n",
+    "new": "    private func bottomClearBound(_ app: XCUIApplication, keyboardTop: CGFloat?, surface: GeometrySurface) -> CGFloat {\n",
+    "count": 1
+   },
+   {
+    "old": "        if let keyboard { bound = min(bound, keyboard.frame.minY - 8) }\n",
+    "new": "        if let keyboardTop { bound = min(bound, keyboardTop - 8) }\n",
+    "count": 1
+   },
+   {
+    "old": "            let keyboard = app.keyboards.firstMatch\n            foodFormMark(\"geometry-keyboard-exists-start\")\n            let keyboardUp = keyboard.exists\n            foodFormMark(\"geometry-keyboard-exists-return\")\n",
+    "new": "            foodFormMark(\"geometry-keyboard-inset-start\")\n            let keyboardTop = KeyboardInset.top(in: app)\n            foodFormMark(\"geometry-keyboard-inset-return\")\n",
+    "count": 1
+   },
+   {
+    "old": "            let bottomBound = bottomClearBound(app, keyboard: keyboardUp ? keyboard : nil, surface: surface)\n",
+    "new": "            let bottomBound = bottomClearBound(app, keyboardTop: keyboardTop, surface: surface)\n",
+    "count": 1
+   },
+   {
+    "old": "                if keyboardUp && !dismissedKeyboardForOcclusion && blockedInBand >= 3 {\n",
+    "new": "                if keyboardTop != nil && !dismissedKeyboardForOcclusion && blockedInBand >= 3 {\n",
+    "count": 1
+   },
+   {
+    "old": "                if keyboardUp && blockedUps >= 4 {\n",
+    "new": "                if keyboardTop != nil && blockedUps >= 4 {\n",
+    "count": 1
+   },
+   {
+    "old": "        let finalKeyboard = app.keyboards.firstMatch\n        let finalBottom = bottomClearBound(app, keyboard: finalKeyboard.exists ? finalKeyboard : nil, surface: surface)\n",
+    "new": "        let finalBottom = bottomClearBound(app, keyboardTop: KeyboardInset.top(in: app), surface: surface)\n",
+    "count": 1
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-qaKeyboardTop\"]\n",
+    "count": 5
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-qaKeyboardTop\"]\n",
+    "count": 5
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-resetNutritionGoals\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-resetNutritionGoals\", \"-qaKeyboardTop\"]\n",
+    "count": 1
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-qaKeyboardTop\"]\n",
+    "count": 5
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-failDiarySaves\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-failDiarySaves\", \"-qaKeyboardTop\"]\n",
+    "count": 1
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-failDiarySaves\", \"-qaNutritionPretapDiagnostic\", \"-qaStartupLivenessDiagnostic\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-failDiarySaves\", \"-qaNutritionPretapDiagnostic\", \"-qaStartupLivenessDiagnostic\", \"-qaKeyboardTop\"]\n",
+    "count": 1
+   },
+   {
+    "old": "        relaunched.launchArguments = [\"-UITesting\", \"-qaStartupLivenessDiagnostic\"]\n",
+    "new": "        relaunched.launchArguments = [\"-UITesting\", \"-qaStartupLivenessDiagnostic\", \"-qaKeyboardTop\"]\n",
+    "count": 1
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-seedCorruptNutritionDiary\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-seedCorruptNutritionDiary\", \"-qaKeyboardTop\"]\n",
+    "count": 1
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-seedCorruptNutritionGoals\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-seedCorruptNutritionGoals\", \"-qaKeyboardTop\"]\n",
+    "count": 1
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-qaNutritionFixtures\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-qaNutritionFixtures\", \"-qaKeyboardTop\"]\n",
+    "count": 1
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-qaKeyboardTop\"]\n",
+    "count": 5
+   },
+   {
+    "old": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-resetNutritionDiary\", \"-qaKeyboardTop\"]\n",
+    "count": 5
+   }
+  ]
+ },
+ "AteUITests/NutritionGoalsUITests.swift": {
+  "parent_sha": "daed09a6fd9f4d45329951a01a6723840b1c4869375693c55965f4768c051829",
+  "current_sha": "40ec511a0e642ace3d0e93d17c1f2245a7851f7f626ecca609f27c649b4f3d78",
+  "fragments": [
+   {
+    "old": "        app.launchArguments = [\"-UITesting\"]\n",
+    "new": "        app.launchArguments = [\"-UITesting\", \"-qaKeyboardTop\"]\n",
+    "count": 1
+   },
+   {
+    "old": "",
+    "new": "    /// The keyboard's top edge as the app reports it (#702). One indexed element read, not an\n    /// app-wide `app.keyboards` query: that query is a blocking snapshot inside this loop, and a\n    /// single AX stall at it cost three 31s timeouts and failed the test on a query that has\n    /// nothing to do with what the test proves. The number is the system's own keyboard end\n    /// frame, published by the app's DEBUG-only probe; nil means no keyboard is up.\n    private enum KeyboardInset {\n        static func top(in app: XCUIApplication) -> CGFloat? {\n            let probe = app.staticTexts[\"qa.keyboardTop\"]\n            guard probe.exists, let value = Double(probe.label), value > 0 else { return nil }\n            return CGFloat(value)\n        }\n    }\n\n",
+    "count": 1
+   },
+   {
+    "old": "    private func bottomClearBound(_ app: XCUIApplication, keyboard: XCUIElement?) -> CGFloat {\n",
+    "new": "    private func bottomClearBound(_ app: XCUIApplication, keyboardTop: CGFloat?) -> CGFloat {\n",
+    "count": 1
+   },
+   {
+    "old": "        if let keyboard { bound = min(bound, keyboard.frame.minY - 8) }\n",
+    "new": "        if let keyboardTop { bound = min(bound, keyboardTop - 8) }\n",
+    "count": 1
+   },
+   {
+    "old": "            let keyboard = app.keyboards.firstMatch\n            let keyboardUp = keyboard.exists\n            let bottomBound = bottomClearBound(app, keyboard: keyboardUp ? keyboard : nil)\n",
+    "new": "            let keyboardTop = KeyboardInset.top(in: app)\n            let bottomBound = bottomClearBound(app, keyboardTop: keyboardTop)\n",
+    "count": 1
+   },
+   {
+    "old": "                if keyboardUp && blockedUps >= 4 {\n",
+    "new": "                if keyboardTop != nil && blockedUps >= 4 {\n",
+    "count": 1
+   },
+   {
+    "old": "        let finalKeyboard = app.keyboards.firstMatch\n        let finalBottom = bottomClearBound(app, keyboard: finalKeyboard.exists ? finalKeyboard : nil)\n",
+    "new": "        let finalBottom = bottomClearBound(app, keyboardTop: KeyboardInset.top(in: app))\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/cook_stall_diagnostics_delta.py": {
+  "parent_sha": "7b72b3722c74f3216dcaf3f8dcd6b35e3866ab47ff913a4af876acb81b76131a",
+  "current_sha": "535a1ce818e27e3111460029636223fc835e1ca0824231e4776a2446a4b3bdfa",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from keyboard_probe_delta import restore as restore_keyboard_probe\n",
+    "count": 1
+   },
+   {
+    "old": "    raw = restore_sync_permission(path, raw)\n",
+    "new": "    raw = restore_sync_permission(path, restore_keyboard_probe(path.split(':',1)[-1], raw))\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/cookplan_cancel_dismiss_delta.py": {
+  "parent_sha": "33e7a4db58c456f4bc8309603cc60c31c760719f520d4a78726d05be519a8f27",
+  "current_sha": "8041ece6ee0e4db687e4d1f3feabb7a967c3ff47eea23a17cc56153a2d9e1107",
+  "fragments": [
+   {
+    "old": "",
+    "new": "    from keyboard_probe_delta import restore as restore_keyboard_probe\n",
+    "count": 1
+   },
+   {
+    "old": "    raw = restore_sync_permission(key.split(':',1)[-1], raw)\n",
+    "new": "    raw = restore_sync_permission(key.split(':',1)[-1], restore_keyboard_probe(key.split(':',1)[-1], raw))\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_failed_save_keyboard_candidate.py": {
+  "parent_sha": "35cb922f5a4753f32ff58245d7d23f1c6b30883e4c75a1842d4a1000c7101070",
+  "current_sha": "484721e4fbf294c066cbfc08f7f4faaa770620a2def756b740a643e1b9f4bb51",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from keyboard_probe_delta import restore as restore_keyboard_probe\n",
+    "count": 1
+   },
+   {
+    "old": "        source = (ROOT / 'AteUITests/NutritionDiaryUITests.swift').read_text()\n",
+    "new": "        source = restore_keyboard_probe('AteUITests/NutritionDiaryUITests.swift', (ROOT / 'AteUITests/NutritionDiaryUITests.swift').read_text())\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_food_form_phase_brackets.py": {
+  "parent_sha": "a86aa6d89dca31e5b8637c165ee4e65ed7af584150c1a859851facfb49c8820f",
+  "current_sha": "3c4d5f412bde5d7fa756fb5d546a8ebfa7c07882addfa2159abf3f865bc3d6bc",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from keyboard_probe_delta import restore as restore_keyboard_probe\n",
+    "count": 1
+   },
+   {
+    "old": "        source=(ROOT/'AteUITests/NutritionDiaryUITests.swift').read_text()\n",
+    "new": "        source=restore_keyboard_probe('AteUITests/NutritionDiaryUITests.swift',(ROOT/'AteUITests/NutritionDiaryUITests.swift').read_text())\n",
+    "count": 2
+   },
+   {
+    "old": "        source=(ROOT/'AteUITests/NutritionDiaryUITests.swift').read_text()\n",
+    "new": "        source=restore_keyboard_probe('AteUITests/NutritionDiaryUITests.swift',(ROOT/'AteUITests/NutritionDiaryUITests.swift').read_text())\n",
+    "count": 2
+   }
+  ]
+ },
+ "scripts/tests/test_nutrition_pretap_diagnostic.py": {
+  "parent_sha": "bb24db9a43aad57be38769b8c1ba43b1dd69df0c62d3a0a54da46dcace22f069",
+  "current_sha": "d52f00097504fc3a4d3d7c5dde1beb7ee29d546b09aa776a71db2f89857f7913",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from keyboard_probe_delta import restore as restore_keyboard_probe\n",
+    "count": 1
+   },
+   {
+    "old": "        source = (ROOT / 'AteUITests/NutritionDiaryUITests.swift').read_text()\n",
+    "new": "        source = restore_keyboard_probe('AteUITests/NutritionDiaryUITests.swift', (ROOT / 'AteUITests/NutritionDiaryUITests.swift').read_text())\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_promo_grounding.py": {
+  "parent_sha": "9c98b53d853cc8d3acab7e1741c9559225f595e323e9552165a2bad9c34f4c39",
+  "current_sha": "0232179faf56f85d5e6a5a21734f3abc65e903c94b3f98db90fc7152442e99e9",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from keyboard_probe_delta import restore as restore_keyboard_probe\n",
+    "count": 1
+   },
+   {
+    "old": "            live = restore_sync_permission(path, (ROOT / path).read_text())\n",
+    "new": "            live = restore_sync_permission(path, restore_keyboard_probe(path, (ROOT / path).read_text()))\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/test_sync_permission.py": {
+  "parent_sha": "14384754d9616a903e4479f43cf093461034edd01fe1b55e8e966018b1a043cd",
+  "current_sha": "0ea78179622da0874f9366c790b1cf17eb753addb22c15a76ebf36f3d70f14ad",
+  "fragments": [
+   {
+    "old": "",
+    "new": "from keyboard_probe_delta import restore as restore_keyboard_probe\n",
+    "count": 1
+   },
+   {
+    "old": "            live = (ROOT / path).read_text()\n",
+    "new": "            live = restore_keyboard_probe(path, (ROOT / path).read_text())\n",
+    "count": 1
+   }
+  ]
+ },
+ "scripts/tests/today_tab_ui_delta.py": {
+  "parent_sha": "c4aa5babf5811bf251f79f2541be3881f773fc4312a1a5094f59f7c07c338042",
+  "current_sha": "3349040739fd236d598b5f4c2ce6cd71efd388fdd638309ee6701a6acd6356d8",
+  "fragments": [
+   {
+    "old": "",
+    "new": " from keyboard_probe_delta import restore as restore_keyboard_probe\n raw = restore_keyboard_probe(key.split(':',1)[-1], raw)\n",
+    "count": 1
+   }
+  ]
+ }
+}

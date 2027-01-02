@@ -2,11 +2,12 @@
 from pathlib import Path
 import hashlib
 import unittest
+from keyboard_probe_delta import restore as restore_keyboard_probe
 ROOT = Path(__file__).resolve().parents[2]
 
 class FailedSaveKeyboardCandidateTests(unittest.TestCase):
     def test_candidate_is_only_a_keyboard_completion_insertion(self):
-        source = (ROOT / 'AteUITests/NutritionDiaryUITests.swift').read_text()
+        source = restore_keyboard_probe('AteUITests/NutritionDiaryUITests.swift', (ROOT / 'AteUITests/NutritionDiaryUITests.swift').read_text())
         body = source.split('func testCancelledFailedSavesLeaveDiaryEmptyAfterRelaunch() throws {', 1)[1].split('\n    func ', 1)[0]
         start = body.index('        // Finish editing through the real keyboard')
         end = body.index('        let save = ', start)

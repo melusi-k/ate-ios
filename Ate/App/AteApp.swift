@@ -25,6 +25,7 @@ struct AteApp: App {
         StartupLivenessDiagnostic.startIfRequested()
         SearchFocusDiagnostic.startIfRequested()
         CookStallDiagnostics.startIfRequested()
+        KeyboardTopProbe.startIfRequested()
         #endif
         if AppConfig.isUITesting {
             for k in ["ate.timerprefs.v1", "ate.cookSession.v1", CookCompletionOutbox.defaultsKey, CookReflectionOfferPolicy.defaultsKey, CookPlanStore.storageKey] { UserDefaults.standard.removeObject(forKey: k) }
@@ -261,6 +262,12 @@ struct RootView: View {
             if AppConfig.isUITesting {
                 Text(QAProbe.shared.summary).font(.system(size: 6)).opacity(0.05)
                     .accessibilityIdentifier("qa.probe").allowsHitTesting(false)
+                #if DEBUG
+                if KeyboardTopProbe.isEnabled {
+                    Text("\(Int(KeyboardTopProbe.top))").font(.system(size: 6)).opacity(0.05)
+                        .accessibilityIdentifier(KeyboardTopProbe.identifier).allowsHitTesting(false)
+                }
+                #endif
             }
         }
         .overlay(alignment: .top) {
@@ -931,6 +938,41 @@ enum StartupLivenessDiagnostic {
         } catch {
             logger.error("Presentation return numeric evidence file write failed")
         }
+    }
+}
+#endif
+
+#if DEBUG
+/// UI-test-only keyboard geometry (#702). Reports the keyboard's own end frame from the same
+/// four notifications SearchFocusDiagnostic observes, so a UI test can ask how far up the
+/// keyboard is with one indexed element read instead of an app-wide AX keyboard query, which
+/// can stall the snapshot service for 30s and fail a test that has nothing to do with it.
+/// Inert unless -qaKeyboardTop is passed, and absent from release builds.
+@MainActor enum KeyboardTopProbe {
+    static let identifier = "qa.keyboardTop"
+    private static var tokens: [NSObjectProtocol] = []
+    private(set) static var top: CGFloat = 0
+
+    /// Exists only when the launch argument asks for it: no other run pays for it.
+    static var isEnabled: Bool {
+        AppConfig.isUITesting && ProcessInfo.processInfo.arguments.contains("-qaKeyboardTop")
+    }
+
+    static func startIfRequested() {
+        guard isEnabled, tokens.isEmpty else { return }
+        let shown: [Notification.Name] = [UIResponder.keyboardWillShowNotification, UIResponder.keyboardDidShowNotification]
+        let hidden: [Notification.Name] = [UIResponder.keyboardWillHideNotification, UIResponder.keyboardDidHideNotification]
+        for name in shown + hidden {
+            tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                MainActor.assumeIsolated { record(hidden: hidden.contains(name), note: note) }
+            })
+        }
+    }
+
+    /// The system's own keyboard frame, not a guess: the same payload the AX keyboard carries.
+    private static func record(hidden: Bool, note: Notification) {
+        let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue ?? .zero
+        top = hidden ? 0 : max(0, frame.minY)
     }
 }
 #endif

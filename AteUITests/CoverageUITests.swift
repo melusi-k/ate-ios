@@ -1063,7 +1063,7 @@ extension CoverageUITests {
         receipt.step("exit-with-running-timer", pixels: true) { app.buttons["Exit"].tap() }
         let cook = app.buttons["Cook mode"]; wait(cook)
         let bar = app.buttons["timerBarOpen"].firstMatch
-        let banner = app.descendants(matching: .any)["offlineBanner"].firstMatch
+        let banner = app.staticTexts["offlineBanner"].firstMatch
         receipt.step("assert-timer-bar-and-offline-banner", pixels: true) { wait(bar, 5); wait(banner, 5) }
         receipt.inspect("cook-button", cook)
         receipt.inspect("timer-bar", bar)

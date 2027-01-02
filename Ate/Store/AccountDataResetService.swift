@@ -25,6 +25,8 @@ enum ResetRPCError: LocalizedError, Equatable {
     /// 42501 / 403: the server refused the write itself - a grant or row-level policy, not a
     /// token. Signing in again cannot change it, so it must never be reported as an expired
     /// session (that path clears the session and puts a destructive sign-out within reach).
+    /// A 42501 that carries "Authentication required" is NOT this case: the same code also
+    /// means the session was not accepted, and that one stays on `.unauthorized`.
     case permissionDenied(String?)
     /// 22023 or a client-side contract violation: a programming error, not a user state.
     case invalidRequest(String)
@@ -76,9 +78,15 @@ final class AccountDataResetService {
         let pgcode = j?["code"] as? String ?? ""
         let message = j?["message"] as? String
         if code == 404 || pgcode == "PGRST202" { throw ResetRPCError.contractMissing }
-        // 401 is the token; 403 and 42501 are the server refusing the write itself. Reading
-        // the body's code is what keeps a permission refusal off the session-expired path.
-        if code == 401 { throw ResetRPCError.unauthorized }
+        // 42501 is raised for two different things: a grant or row-level refusal, and the sync
+        // RPCs' own "Authentication required" when the session is not accepted. The code alone
+        // cannot tell them apart, so the body's message decides: an authentication failure stays
+        // on the session-expired path, where signing in IS the fix, and only a refusal of the
+        // write itself becomes permissionDenied. Production sends "Authentication required" for
+        // put_user_recipe, account_data_snapshot and clear_account_data, matched here on the
+        // body's message case-insensitively rather than on one exact string.
+        let authenticationRequired = (message ?? "").lowercased().contains("authentication required")
+        if code == 401 || authenticationRequired { throw ResetRPCError.unauthorized }
         if code == 403 || pgcode == "42501" { throw ResetRPCError.permissionDenied(message) }
         if pgcode == "40001" { throw ResetRPCError.staleGeneration }
         if pgcode == "22023" { throw ResetRPCError.invalidRequest(message ?? "") }

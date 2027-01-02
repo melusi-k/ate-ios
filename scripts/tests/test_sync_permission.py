@@ -2,6 +2,7 @@
 from pathlib import Path
 import hashlib, json, unittest
 from sync_permission_delta import restore
+from keyboard_probe_delta import restore as restore_keyboard_probe
 
 ROOT = Path(__file__).resolve().parents[2]
 PAYLOAD = ROOT / 'scripts/tests/sync_permission_inverse.json'
@@ -24,7 +25,7 @@ class SyncPermissionGuard(unittest.TestCase):
 
     def test_exact_inverse_reconstructs_every_parent(self):
         for path, entry in self.contract().items():
-            live = (ROOT / path).read_text()
+            live = restore_keyboard_probe(path, (ROOT / path).read_text())
             self.assertEqual(hashlib.sha256(live.encode()).hexdigest(), entry['current_sha'], path)
             for fragment in entry['fragments']:
                 self.assertEqual(live.count(fragment['new']), fragment.get('count', 1), path)

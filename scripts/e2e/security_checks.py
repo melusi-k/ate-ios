@@ -48,10 +48,18 @@ def t_other_user(ctx):
     b = ctx.new_user(); tb = ctx.sign_in(b)["access_token"]
     upsert(ctx, ta, [{"user_id": a["id"], "kind": "recipe", "id": "sec-a", "data": {"t": 1}, "updated_at": 1, "deleted": False}])
     h = {**ctx.anon_h(tb), "Prefer": "return=representation"}
+    # Production refuses direct table writes (403 / 42501) and put_user_recipe is the only
+    # write path, so a foreign PATCH and DELETE must be refused outright. Asserting the
+    # refusal and then reading the owner's row back proves the data survived, which the old
+    # "200 with zero affected rows" shape could not: zero rows also matches a no-op.
     code, j = http("PATCH", f"{URL}/rest/v1/user_recipes?user_id=eq.{a['id']}", h, {"data": {"pwned": True}})
-    expect(code in (200, 204) and not j, "other user UPDATE affected rows", code)
+    expect(code == 403, "other user UPDATE must be refused", code, j)
+    code, j = http("GET", f"{URL}/rest/v1/user_recipes?select=data&user_id=eq.{a['id']}", ctx.anon_h(ta))
+    assert j and j[0]["data"] == {"t": 1}, f"owner row changed after a foreign PATCH: {j}"
     code, j = http("DELETE", f"{URL}/rest/v1/user_recipes?user_id=eq.{a['id']}", h)
-    expect(not j, "other user DELETE affected rows", code)
+    expect(code == 403, "other user DELETE must be refused", code, j)
+    code, j = http("GET", f"{URL}/rest/v1/user_recipes?select=data&user_id=eq.{a['id']}", ctx.anon_h(ta))
+    assert j and j[0]["data"] == {"t": 1}, f"owner row changed after a foreign DELETE: {j}"
     # The direct table write is revoked in production (42501), and that revocation is the
     # reason put_user_recipe is the only write path. It is also the one place a foreign
     # user_id can be expressed at all, so the refusal is asserted here rather than inferred

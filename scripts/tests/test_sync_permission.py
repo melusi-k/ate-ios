@@ -5,7 +5,7 @@ from sync_permission_delta import restore
 
 ROOT = Path(__file__).resolve().parents[2]
 PAYLOAD = ROOT / 'scripts/tests/sync_permission_inverse.json'
-FIXTURE_SHA = '668e66e182dec97e671751acd40a18faf40975fb36434fcb7e27e483301bc85b'
+FIXTURE_SHA = 'eba8ca5cd02500fec75b0f604c24e33648601e9c0b160b862ec8fa3c2ecbd87e'
 
 NATIVE = [
     'SyncPermissionRefusalTests/testPermissionRefusalIsItsOwnFailureNotASessionExpiry',
@@ -38,11 +38,12 @@ class SyncPermissionGuard(unittest.TestCase):
 
     def test_status_and_body_code_are_read_separately(self):
         svc = (ROOT / 'Ate/Store/AccountDataResetService.swift').read_text()
-        self.assertIn('if code == 401 { throw ResetRPCError.unauthorized }', svc)
+        self.assertIn('let authenticationRequired = (message ?? "").lowercased().contains("authentication required")', svc)
+        self.assertIn('if code == 401 || authenticationRequired { throw ResetRPCError.unauthorized }', svc)
         self.assertIn('if code == 403 || pgcode == "42501" { throw ResetRPCError.permissionDenied(message) }', svc)
-        self.assertLess(svc.index('if code == 401 { throw ResetRPCError.unauthorized }'),
+        self.assertLess(svc.index('if code == 401 || authenticationRequired'),
                         svc.index('if code == 403 || pgcode == "42501"'),
-                        'a 401 stays the session; the grant refusal is read from the body code')
+                        'the same code splits on the body message: authentication stays the session')
         self.assertIn('case permissionDenied(String?)', svc)
         self.assertNotIn('if code == 401 || code == 403 || pgcode == "42501"', svc,
                          'the collapsed mapping is the defect this fixes')
@@ -83,7 +84,10 @@ class SyncPermissionGuard(unittest.TestCase):
                       'XCTAssertFalse(store.sessionExpired',
                       'XCTAssertNil(store.session',
                       'XCTAssertTrue(store.sessionExpired',
-                      'XCTAssertTrue(store.recipes.contains { $0.id == "only-here" }']:
+                      'XCTAssertTrue(store.recipes.contains { $0.id == "only-here" }',
+                      '"code":"42501","message":"Authentication required"',
+                      'XCTAssertEqual(e, .unauthorized, "42501 carrying Authentication required is the session, not the grant")',
+                      'func testAuthenticationRequired42501StillTakesTheSessionExpiredPath() async {']:
             self.assertIn(token, native)
         required = (ROOT / 'scripts/full-unit-required.txt').read_text().splitlines()
         for name in NATIVE:

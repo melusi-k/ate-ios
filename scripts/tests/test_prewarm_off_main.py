@@ -108,7 +108,8 @@ class PrewarmOffMainTests(unittest.TestCase):
         # screenshot paths, the grounded-only dish choices, and the shared refusal predicate.
         # #697 adds 5 SyncPermissionRefusalTests cases: the mapping both ways, the real push
         # path, and syncNow keeping the session and the library on a refusal versus a 401.
-        self.assertEqual(total,1359+4+6+11+2+4+5,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases + 5 sync permission cases')
+        # #698 adds 2 more: the same 42501 split on the body message, and that split end to end.
+        self.assertEqual(total,1359+4+6+11+2+4+5+2,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases + 5 sync permission cases + 2 sync 42501 split cases')
         # Era composition (merged with the cook-stall era): both imports, and the newer
         # prewarm restore nested innermost wherever both restores appear (newest strips first).
         for gf in ['scripts/tests/test_canonical_goals_property_wait.py',

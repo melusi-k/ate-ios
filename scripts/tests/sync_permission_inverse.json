@@ -32,7 +32,7 @@
  },
  "Ate/Store/AccountDataResetService.swift": {
   "parent_sha": "149997b803bc74766d9aedd1d3a0954b43c7d00b821092827e8cce12d01e00cd",
-  "current_sha": "4f62b25dd4a013055536daa0e315fac54b11383d04fc526b23a659beb6fb71a7",
+  "current_sha": "c72538cc17b024a59830fd0271465a0ad2c4c0b78b809edda46b10e127318da8",
   "fragments": [
    {
     "old": "    /// 42501 / 401 / 403: not the account owner, or the session is not accepted.\n",
@@ -41,7 +41,7 @@
    },
    {
     "old": "",
-    "new": "    /// 42501 / 403: the server refused the write itself - a grant or row-level policy, not a\n    /// token. Signing in again cannot change it, so it must never be reported as an expired\n    /// session (that path clears the session and puts a destructive sign-out within reach).\n    case permissionDenied(String?)\n",
+    "new": "    /// 42501 / 403: the server refused the write itself - a grant or row-level policy, not a\n    /// token. Signing in again cannot change it, so it must never be reported as an expired\n    /// session (that path clears the session and puts a destructive sign-out within reach).\n    /// A 42501 that carries \"Authentication required\" is NOT this case: the same code also\n    /// means the session was not accepted, and that one stays on `.unauthorized`.\n    case permissionDenied(String?)\n",
     "count": 1
    },
    {
@@ -51,7 +51,7 @@
    },
    {
     "old": "        if code == 401 || code == 403 || pgcode == \"42501\" { throw ResetRPCError.unauthorized }\n",
-    "new": "        // 401 is the token; 403 and 42501 are the server refusing the write itself. Reading\n        // the body's code is what keeps a permission refusal off the session-expired path.\n        if code == 401 { throw ResetRPCError.unauthorized }\n        if code == 403 || pgcode == \"42501\" { throw ResetRPCError.permissionDenied(message) }\n",
+    "new": "        // 42501 is raised for two different things: a grant or row-level refusal, and the sync\n        // RPCs' own \"Authentication required\" when the session is not accepted. The code alone\n        // cannot tell them apart, so the body's message decides: an authentication failure stays\n        // on the session-expired path, where signing in IS the fix, and only a refusal of the\n        // write itself becomes permissionDenied. Production sends \"Authentication required\" for\n        // put_user_recipe, account_data_snapshot and clear_account_data, matched here on the\n        // body's message case-insensitively rather than on one exact string.\n        let authenticationRequired = (message ?? \"\").lowercased().contains(\"authentication required\")\n        if code == 401 || authenticationRequired { throw ResetRPCError.unauthorized }\n        if code == 403 || pgcode == \"42501\" { throw ResetRPCError.permissionDenied(message) }\n",
     "count": 1
    }
   ]
@@ -90,11 +90,11 @@
  },
  "scripts/full-unit-required.txt": {
   "parent_sha": "36da6d1860a7f92ddd65250db37486444e7ddbcdd75bd13c4b8e3f9fe2503144",
-  "current_sha": "ca111106fb05f4224de1ac500eb42d26e407d927fdd507d7cae96d8bed1753ee",
+  "current_sha": "f13c01451f4abd9fd46a05e0782936c71b3680d12ff1e3a918123f0ae178ec1a",
   "fragments": [
    {
     "old": "",
-    "new": "SyncPermissionRefusalTests/testPermissionRefusalIsItsOwnFailureNotASessionExpiry\nSyncPermissionRefusalTests/testGenuine401KeepsTheSessionExpiredMapping\nSyncPermissionRefusalTests/testRealPushPathSurfacesThePermissionRefusalAsItsOwnError\nSyncPermissionRefusalTests/testSyncNowKeepsTheSessionAndTheLibraryWhenTheWriteIsRefused\nSyncPermissionRefusalTests/testSyncNowStillExpiresTheSessionOnAGenuine401\n",
+    "new": "SyncPermissionRefusalTests/testPermissionRefusalIsItsOwnFailureNotASessionExpiry\nSyncPermissionRefusalTests/testGenuine401KeepsTheSessionExpiredMapping\nSyncPermissionRefusalTests/testRealPushPathSurfacesThePermissionRefusalAsItsOwnError\nSyncPermissionRefusalTests/testSyncNowKeepsTheSessionAndTheLibraryWhenTheWriteIsRefused\nSyncPermissionRefusalTests/testSyncNowStillExpiresTheSessionOnAGenuine401\nSyncPermissionRefusalTests/testSameStatusCodeSplitsOnTheBodyMessage\nSyncPermissionRefusalTests/testAuthenticationRequired42501StillTakesTheSessionExpiredPath\n",
     "count": 1
    }
   ]
@@ -188,7 +188,7 @@
  },
  "scripts/tests/test_prewarm_off_main.py": {
   "parent_sha": "dfac5bd2a4973785cc47fc23049b9841b53f4d540c468232b8cb59a4ef39d3e5",
-  "current_sha": "36e21dbc7cd800753cecdbe2390bba6d10f9f6d26746c559138dc93893bca295",
+  "current_sha": "72afd5bed7b0b006aa59698a944f632d64a0eb118fe66cbb7823d495f6cd7c84",
   "fragments": [
    {
     "old": "",
@@ -202,7 +202,7 @@
    },
    {
     "old": "        self.assertEqual(total,1359+4+6+11+2+4,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases')\n",
-    "new": "        # #697 adds 5 SyncPermissionRefusalTests cases: the mapping both ways, the real push\n        # path, and syncNow keeping the session and the library on a refusal versus a 401.\n        self.assertEqual(total,1359+4+6+11+2+4+5,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases + 5 sync permission cases')\n",
+    "new": "        # #697 adds 5 SyncPermissionRefusalTests cases: the mapping both ways, the real push\n        # path, and syncNow keeping the session and the library on a refusal versus a 401.\n        # #698 adds 2 more: the same 42501 split on the body message, and that split end to end.\n        self.assertEqual(total,1359+4+6+11+2+4+5+2,'1354 canonical candidates + 2 cook-stall + 3 prewarm + 4 cancel-dismiss + 6 sync generation fence + 11 source fidelity cases + 2 source fidelity rule cases + 4 promo grounding cases + 5 sync permission cases + 2 sync 42501 split cases')\n",
     "count": 1
    }
   ]
@@ -225,11 +225,11 @@
  },
  "scripts/tests/test_unit_lane_routing.py": {
   "parent_sha": "e3afee1d983706d17fd1a53ab5e3282b97203134c2e6ae7dfaac645ee6866b7e",
-  "current_sha": "e0aa0255335863270048e3312877a962672672b61dc282628b36d71176a518de",
+  "current_sha": "d96e2633388d2e5f44551311e91e2887bca96cc75d413154c892d5edd63dcdf6",
   "fragments": [
    {
     "old": "",
-    "new": "        sync_permission = ['SyncPermissionRefusalTests/testPermissionRefusalIsItsOwnFailureNotASessionExpiry', 'SyncPermissionRefusalTests/testGenuine401KeepsTheSessionExpiredMapping', 'SyncPermissionRefusalTests/testRealPushPathSurfacesThePermissionRefusalAsItsOwnError', 'SyncPermissionRefusalTests/testSyncNowKeepsTheSessionAndTheLibraryWhenTheWriteIsRefused', 'SyncPermissionRefusalTests/testSyncNowStillExpiresTheSessionOnAGenuine401']\n        union += sync_permission\n",
+    "new": "        sync_permission = ['SyncPermissionRefusalTests/testPermissionRefusalIsItsOwnFailureNotASessionExpiry', 'SyncPermissionRefusalTests/testGenuine401KeepsTheSessionExpiredMapping', 'SyncPermissionRefusalTests/testRealPushPathSurfacesThePermissionRefusalAsItsOwnError', 'SyncPermissionRefusalTests/testSyncNowKeepsTheSessionAndTheLibraryWhenTheWriteIsRefused', 'SyncPermissionRefusalTests/testSyncNowStillExpiresTheSessionOnAGenuine401', 'SyncPermissionRefusalTests/testSameStatusCodeSplitsOnTheBodyMessage', 'SyncPermissionRefusalTests/testAuthenticationRequired42501StillTakesTheSessionExpiredPath']\n        union += sync_permission\n",
     "count": 1
    }
   ]

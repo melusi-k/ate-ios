@@ -43,6 +43,13 @@ final class SyncPermissionRefusalTests: XCTestCase {
                                 perform: { [body] _ in self.http(code, body) })
     }
 
+    private static let authenticationRequiredBody = #"{"code":"42501","message":"Authentication required"}"#
+
+    private func pushThrough(_ svc: AccountDataResetService) async throws {
+        try await svc.putRecipe(session: session(), callerGeneration: 0, kind: "recipe", id: "r1",
+                                data: Data(#"{"title":"Soup"}"#.utf8), updatedAt: 1, deleted: false)
+    }
+
     private func session() -> AuthSession {
         AuthSession(accessToken: "fixture", refreshToken: "fixture",
                     expiresAt: 4_000_000_000, userID: "owner-a", email: "a@example.test")
@@ -110,6 +117,55 @@ final class SyncPermissionRefusalTests: XCTestCase {
         } catch {
             XCTAssertEqual(error as? SyncError, .permissionDenied("permission denied for table user_recipes"))
         }
+    }
+
+    /// The same status and the same SQLSTATE, two different failures. All three sync RPCs raise
+    /// 42501 for "Authentication required" as well as for a grant refusal, so the body's message
+    /// decides which path the cook is sent down: signing in is the fix for one and cannot help
+    /// with the other.
+    func testSameStatusCodeSplitsOnTheBodyMessage() async {
+        do {
+            try await pushThrough(service(403, Self.authenticationRequiredBody))
+            XCTFail("An unaccepted session must not be reported as success")
+        } catch let e as ResetRPCError {
+            XCTAssertEqual(e, .unauthorized, "42501 carrying Authentication required is the session, not the grant")
+            XCTAssertEqual(SyncError(e), .unauthorized)
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
+        do {
+            try await pushThrough(service(403, Self.permissionBody))
+            XCTFail("A refused write must not be reported as success")
+        } catch let e as ResetRPCError {
+            XCTAssertEqual(e, .permissionDenied("permission denied for table user_recipes"),
+                           "the same code with a grant refusal is its own failure")
+            XCTAssertEqual(SyncError(e), .permissionDenied("permission denied for table user_recipes"))
+        } catch {
+            XCTFail("unexpected error \(error)")
+        }
+    }
+
+    /// End to end: the authentication-required 42501, read by the real service and carried by the
+    /// real syncNow, still takes the session-expired path exactly as a 401 does.
+    func testAuthenticationRequired42501StillTakesTheSessionExpiredPath() async {
+        let transport = RefusingSync()
+        do {
+            try await pushThrough(service(403, Self.authenticationRequiredBody))
+            XCTFail("An unaccepted session must not be reported as success")
+        } catch let e as ResetRPCError {
+            transport.failure = SyncError(e)
+        } catch {
+            return XCTFail("unexpected error \(error)")
+        }
+        let store = make(transport)
+        store.recipes = [RecipeCard(id: "only-here", title: "Soup that exists only on this phone")]
+
+        await store.syncNow()
+
+        XCTAssertNil(store.session, "an unaccepted session is still cleared, as before")
+        XCTAssertTrue(store.sessionExpired, "and still reported as expired, because signing in is the fix")
+        XCTAssertEqual(store.syncState, .failed(AppStore.sessionExpiredMessage))
+        XCTAssertTrue(store.recipes.contains { $0.id == "only-here" }, "expiring the session keeps the library")
     }
 
     // MARK: the consequence
